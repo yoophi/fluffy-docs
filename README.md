@@ -11,3 +11,112 @@ git submodule update --init
 pnpm install --frozen-lockfile
 pnpm dev
 ```
+
+개발 앱에서는 agent와 대화할 수 없습니다. Agentic Workbench 서버가 허용하는 화면 주소에 `http://localhost:1428`이 없기 때문입니다. 대화까지 확인하려면 앱으로 묶어 실행합니다.
+
+```sh
+pnpm --filter @yoophi/fluffy-docs exec tauri build --debug --bundles app --runner cargo-gc
+open target/debug/bundle/macos/fluffy-docs.app
+```
+
+## 둘러보기
+
+설정(`⌘,`)에서 디렉터리를 등록합니다. 폴더 선택창에서 여러 개를 한 번에 고를 수 있고, 등록한 디렉터리는 왼쪽에 나열됩니다. 목록에서 빼도 파일은 지우지 않습니다.
+
+파일 영역에는 폴더와 마크다운(`.md`, `.markdown`)만 나옵니다. 점으로 시작하는 이름과 `node_modules`는 보이지 않습니다.
+
+| 하려는 일 | 방법 |
+| --- | --- |
+| 목록으로 보기, 열로 보기 | `⌘1`, `⌘2` 또는 파일 영역 위 버튼 |
+| 이동, 폴더 펼치기와 접기 | 화살표 키 |
+| 정렬 | 목록 보기에서 이름·수정일·크기 머리글 누르기 |
+| 이름 변경 | `Enter` 또는 `F2` |
+| 새 폴더 | `⇧⌘N` |
+| 옮기기 | 폴더나 왼쪽 디렉터리로 드래그 |
+| 휴지통으로 보내기 | `⌘⌫` |
+
+파일을 우클릭해도 같은 일을 할 수 있고, Finder에서 보기도 그 메뉴에 있습니다. 같은 이름의 파일이 있으면 덮어쓰지 않고 멈춥니다. 다른 디스크로는 옮길 수 없습니다.
+
+문서는 4MiB 이하의 UTF-8 파일만 엽니다. 다른 앱에서 파일을 고치면 읽던 위치를 지킨 채 화면만 바뀝니다. 앱 안에 직접 편집기는 없습니다.
+
+## 문서 연결과 차트
+
+| 쓰는 법 | 여는 문서 |
+| --- | --- |
+| `[회의록](하위/회의록.md)` | 지금 문서를 기준으로 한 상대 경로 |
+| `[결정](하위/회의록.md#결정-사항)` | 문서의 해당 소제목 |
+| `[[회의록]]` | 같은 디렉터리에서 이름이 같은 가장 가까운 문서 |
+| `[[하위/회의록\|표시 이름]]` | 경로로 찾고 다른 이름으로 표시 |
+| `[[회의록#결정 사항]]` | 찾은 문서의 해당 소제목 |
+
+상대 경로에 문서가 없으면 디렉터리 전체에서 파일 이름으로 다시 찾습니다. 문서 이름을 바꾸거나 옮겨도 그 문서를 가리키던 링크는 자동으로 고치지 않으니 agent에게 맡기세요. 웹 링크는 기본 브라우저에서 열립니다.
+
+` ```mermaid ` 코드 블록은 차트로 그립니다. [docs/samples](docs/samples)를 등록하면 지원하는 요소를 한 번에 볼 수 있습니다.
+
+## agent와 대화
+
+문서 오른쪽 아래 입력창에서 문서에 대해 묻거나 수정을 맡깁니다. `Enter`로 보내고 `⇧Enter`로 줄을 바꿉니다. 보고 있는 문서는 메시지에 첨부됩니다.
+
+- 대화는 디렉터리마다 하나이며, 앱을 다시 켜면 이어집니다. 이어 가지 못했을 때는 새 대화로 시작했다고 알립니다.
+- 모델은 설정의 `모델`에서 고릅니다. 모델을 바꾸면 새 대화가 시작됩니다.
+- fluffy-docs 도구는 묻지 않고 실행합니다. agent가 다른 도구를 쓰려고 권한을 요청하면 대화에 버튼이 나옵니다.
+
+agent는 [Agentic Workbench](https://github.com/yoophi/agentic-workspace) 서버가 실행합니다. `AW_WORKBENCH_SERVER_PATH`, 앱 실행 파일 옆, `vendor/agentic-workspace/target`, `/Applications/Agentic Workbench.app` 순서로 서버를 찾습니다.
+
+2026년 12월 9일 이전에 만든 Agentic Workbench는 앱을 꺼도 Codex 프로세스를 남깁니다. 남은 프로세스가 대화를 잡고 있어 다시 켰을 때 이어지지 않으니 Agentic Workbench를 업데이트하세요.
+
+서버는 등록한 디렉터리에 `.acp-raw-events/` 폴더를 만들어 대화 원본을 기록합니다. 여기에는 agent 계정의 이메일도 들어갑니다. 그 디렉터리를 Git으로 관리한다면 `.gitignore`에 추가하세요.
+
+## 변경 확인과 되돌리기
+
+agent가 고친 내용은 파일에 바로 반영됩니다. 앱은 고치기 전 내용을 보관하고, 바뀐 파일에 점을 찍습니다. 아래쪽 `변경`을 누르면 파일별 차이를 보고 `되돌리기`나 `확인`을 고를 수 있습니다. 확인하면 보관한 내용은 지워집니다. agent가 고친 파일을 그 뒤에 직접 또 고쳤다면 되돌리기 전에 한 번 더 묻습니다.
+
+이 기록은 fluffy-docs의 MCP 도구로 바꾼 파일에만 남습니다. agent가 자체 편집 도구나 셸로 고친 파일은 목록에 나오지 않고 되돌릴 수도 없습니다.
+
+## MCP와 스킬
+
+앱이 켜져 있는 동안 Claude Code나 Codex에서도 같은 도구를 쓸 수 있습니다. 배포 앱은 `http://127.0.0.1:7443/mcp`, 개발 앱은 `http://127.0.0.1:7444/mcp`를 엽니다. 포트를 바꾸려면 `FLUFFY_DOCS_MCP_ADDR=127.0.0.1:7450`처럼 루프백 주소를 지정해 실행합니다.
+
+저장소 루트에서 플러그인을 설치하면 스킬과 배포 앱의 MCP 설정이 함께 들어갑니다.
+
+```sh
+claude plugin marketplace add .
+claude plugin install fluffy-docs@fluffy-docs --scope user
+```
+
+```sh
+codex plugin marketplace add .
+codex plugin add fluffy-docs@fluffy-docs
+```
+
+MCP만 등록할 수도 있습니다.
+
+```sh
+claude mcp add --scope user --transport http fluffy-docs http://127.0.0.1:7443/mcp
+codex mcp add fluffy-docs --url http://127.0.0.1:7443/mcp
+```
+
+새 agent 세션에서 `get_instructions`를 호출해 연결을 확인합니다. 도구 사용법은 [SKILL.md](plugins/fluffy-docs/skills/fluffy-docs/SKILL.md)에 있으며, 앱과 플러그인이 이 파일을 함께 씁니다. 저장소의 `.mcp.json`은 개발 앱에 연결합니다.
+
+## 버전과 설치
+
+버전은 CalVer `YYYY.M.PATCH`입니다. 매월 첫 릴리스의 PATCH는 0이고, 같은 달에 다시 낼 때마다 1씩 올립니다. 앱의 `package.json`, `Cargo.toml`, `tauri.conf.json`과 두 `plugin.json`에 같은 버전을 적고 `Cargo.lock`을 갱신합니다.
+
+업데이트할 때는 앱을 끄고 기존 `/Applications/fluffy-docs.app`을 휴지통으로 옮긴 뒤 설치합니다.
+
+```sh
+pnpm release:mac
+ditto target/release/bundle/macos/fluffy-docs.app /Applications/fluffy-docs.app
+open /Applications/fluffy-docs.app
+```
+
+## 검증
+
+```sh
+pnpm check-types
+pnpm test
+pnpm build
+cargo gc clippy -- -D warnings
+```
+
+[설계](docs/superpowers/specs/2026-12-28-fluffy-docs-design.md)와 [구현 계획](docs/superpowers/plans/2026-12-28-fluffy-docs.md)

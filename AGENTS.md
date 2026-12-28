@@ -22,3 +22,6 @@ Run `td usage` or `td <command> --help`.
 <!-- td-agent-instructions:end -->
 
 - Run Cargo through cargo gc: `cargo gc build`, `cargo gc test`, `cargo gc clippy`, and so on.
+- Ports: Vite 1428, MCP 7443 in the built app and 7444 in `pnpm dev`. The agent chat works only in a built app; the Workbench server refuses `http://localhost:1428`.
+- Leave `vendor/agentic-workspace` unchanged. It is a submodule shared with the other fluffy apps.
+- Every file command goes through `Roots::resolve`. Changes made for an agent go through `application/changes.rs`, which keeps the text from before.
