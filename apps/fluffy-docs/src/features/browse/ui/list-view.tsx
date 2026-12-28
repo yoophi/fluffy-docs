@@ -2,13 +2,20 @@ import { ChevronRight, FileText, Folder } from "lucide-react";
 import { useEffect, useId, type KeyboardEvent } from "react";
 import { listRows, parentOf, type Entry, type Sort } from "../../../entities/folder";
 import type { Browser } from "../model/use-browser";
+import { narrowest, useWidths } from "../model/widths";
 import type { EntryTools } from "./entry-tools";
 import { formatDate, formatSize } from "./format";
+import { WidthHandle } from "./width-handle";
 
 const columns: { by: Sort["by"]; label: string }[] = [{ by: "name", label: "이름" }, { by: "modified", label: "수정일" }, { by: "size", label: "크기" }];
+const usual = { modified: 150, size: 72 };
+// The name takes what the other columns leave, down to this. Below it the list scrolls sideways.
+const nameWidth = 120;
 
 export function ListView({ browser, tools }: { browser: Browser; tools: EntryTools }) {
   const { root, folders, expanded, sort, selected, select, toggle } = browser;
+  const { widths, setWidths } = useWidths(root);
+  const { modified, size } = { ...usual, ...widths };
   const id = useId();
   const rows = listRows(root, folders, expanded, sort);
   const index = rows.findIndex(row => row.entry.path === selected?.path);
@@ -35,14 +42,18 @@ export function ListView({ browser, tools }: { browser: Browser; tools: EntryToo
   }
 
   return (
-    <table className="list-view" role="treegrid" aria-label="파일" tabIndex={0} aria-activedescendant={index < 0 ? undefined : `${id}-${index}`} onKeyDown={onKeyDown}>
+    <table className="list-view" style={{ minWidth: nameWidth + modified + size }} role="treegrid" aria-label="파일" tabIndex={0} aria-activedescendant={index < 0 ? undefined : `${id}-${index}`} onKeyDown={onKeyDown}>
       <thead>
         <tr>
           {columns.map(({ by, label }) => (
-            <th key={by} scope="col" aria-sort={sort.by !== by ? undefined : sort.descending ? "descending" : "ascending"}>
+            <th key={by} scope="col" style={{ width: by === "name" ? undefined : by === "modified" ? modified : size }} aria-sort={sort.by !== by ? undefined : sort.descending ? "descending" : "ascending"}>
               <button type="button" onClick={() => browser.setSort({ by, descending: sort.by === by ? !sort.descending : by !== "name" })}>
                 {label}{sort.by === by && <span aria-hidden="true">{sort.descending ? "↓" : "↑"}</span>}
               </button>
+              {by === "name" && <WidthHandle label="수정일" width={modified} reverse limit={name => modified + name.offsetWidth - nameWidth}
+                resize={width => setWidths({ modified: width })} reset={() => setWidths({ modified: usual.modified })} />}
+              {by === "modified" && <WidthHandle label="수정일과 크기" width={modified} limit={() => modified + size - narrowest}
+                resize={width => setWidths({ modified: width, size: modified + size - width })} reset={() => setWidths(usual)} />}
             </th>
           ))}
         </tr>

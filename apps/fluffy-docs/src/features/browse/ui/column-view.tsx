@@ -1,11 +1,16 @@
 import { ChevronRight, FileText, Folder } from "lucide-react";
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { foldersTo, parentOf, sortEntries, type Entry } from "../../../entities/folder";
 import type { Browser } from "../model/use-browser";
+import { useWidths } from "../model/widths";
 import type { EntryTools } from "./entry-tools";
+import { WidthHandle } from "./width-handle";
+
+const usual = 210;
 
 export function ColumnView({ browser, tools }: { browser: Browser; tools: EntryTools }) {
   const { root, place, folders, sort, selected, select } = browser;
+  const { widths, setWidths } = useWidths(root);
   const id = useId();
   const view = useRef<HTMLDivElement>(null);
   const paths = foldersTo(root, place);
@@ -33,19 +38,22 @@ export function ColumnView({ browser, tools }: { browser: Browser; tools: EntryT
   return (
     <div ref={view} className="column-view" role="tree" aria-label="파일" tabIndex={0} aria-activedescendant={selected ? `${id}-${selected.path}` : undefined} onKeyDown={onKeyDown}>
       {paths.map((path, level) => (
-        <div key={path} {...tools.folder(path)} className="column" role="group" aria-label={path.slice(path.lastIndexOf("/") + 1)}>
-          {entriesOf(path).map(entry => {
-            const open = entry.path === paths[level + 1];
-            return (
-              <div key={entry.path} {...tools.entry(entry)} id={`${id}-${entry.path}`} className="column-entry" role="treeitem" aria-level={level + 1}
-                aria-selected={entry.path === selected?.path} aria-expanded={entry.isDir ? open : undefined} data-open={open || undefined} onClick={() => select(entry)}>
-                {entry.isDir ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
-                {tools.name(entry)}
-                {entry.isDir && <ChevronRight size={13} aria-hidden="true" />}
-              </div>
-            );
-          })}
-        </div>
+        <Fragment key={path}>
+          <div {...tools.folder(path)} className="column" style={{ width: widths[level] ?? usual }} role="group" aria-label={path.slice(path.lastIndexOf("/") + 1)}>
+            {entriesOf(path).map(entry => {
+              const open = entry.path === paths[level + 1];
+              return (
+                <div key={entry.path} {...tools.entry(entry)} id={`${id}-${entry.path}`} className="column-entry" role="treeitem" aria-level={level + 1}
+                  aria-selected={entry.path === selected?.path} aria-expanded={entry.isDir ? open : undefined} data-open={open || undefined} onClick={() => select(entry)}>
+                  {entry.isDir ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
+                  {tools.name(entry)}
+                  {entry.isDir && <ChevronRight size={13} aria-hidden="true" />}
+                </div>
+              );
+            })}
+          </div>
+          <WidthHandle label={`${path.slice(path.lastIndexOf("/") + 1)} 열`} width={widths[level] ?? usual} resize={width => setWidths({ [level]: width })} reset={() => setWidths({ [level]: usual })} />
+        </Fragment>
       ))}
     </div>
   );

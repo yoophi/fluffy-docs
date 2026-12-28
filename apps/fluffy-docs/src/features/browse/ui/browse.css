@@ -1,10 +1,8 @@
 .list-view { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .list-view:focus-visible, .column-view:focus-visible { outline: none; }
 .list-view thead { position: sticky; top: 0; z-index: 1; background: var(--background); box-shadow: 0 1px var(--border); }
-.list-view th { font-weight: 500; text-align: start; }
-.list-view th:nth-child(2) { width: 150px; }
-.list-view th:nth-child(3) { width: 72px; }
-.list-view th button { display: flex; gap: 4px; width: 100%; padding: 5px 10px; color: var(--muted-foreground); font-size: 11px; }
+.list-view th { position: relative; font-weight: 500; text-align: start; }
+.list-view th > button:first-child { display: flex; gap: 4px; width: 100%; padding: 5px 10px; color: var(--muted-foreground); font-size: 11px; }
 .list-view td { padding: 0 10px; overflow: hidden; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
 .list-view td:first-child { padding-inline: 4px; color: var(--foreground); font-size: 13px; }
 .list-view tbody tr:not([aria-selected="true"]):hover { background: var(--muted); }
@@ -18,8 +16,13 @@
 tr[aria-expanded="true"] .entry-toggle svg { rotate: 90deg; }
 
 .column-view { display: flex; height: 100%; overflow-x: auto; }
-.column { flex: none; width: 210px; height: 100%; padding: 4px; overflow-y: auto; border-inline-end: 1px solid var(--border); }
+.column { flex: none; height: 100%; padding: 4px; overflow-y: auto; }
 .column-entry { display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 5px; line-height: 26px; }
 .column-entry:not([aria-selected="true"]):hover { background: var(--muted); }
 .column-entry[data-open]:not([aria-selected="true"]) { background: var(--muted); }
 .column-entry > svg:last-child:not(:first-child) { color: var(--muted-foreground); }
+
+.width-handle[role] { position: relative; flex: none; width: 1px; background: var(--border); cursor: col-resize; touch-action: none; }
+.width-handle::after { content: ""; position: absolute; z-index: 1; inset: 0 -4px; }
+.width-handle:is(:hover, :active, :focus-visible) { background: var(--primary); outline: 1px solid var(--primary); }
+.list-view .width-handle { position: absolute; z-index: 1; inset-block: 4px; inset-inline-end: 0; }
