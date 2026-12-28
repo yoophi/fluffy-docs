@@ -1,4 +1,4 @@
-export type Entry = { name: string; path: string; isDir: boolean; modified: number; size: number };
+export type Entry = { name: string; path: string; isDir: boolean; modified: number; size: number; hidden: boolean };
 export type Sort = { by: "name" | "modified" | "size"; descending: boolean };
 /** The folders read so far, by path. */
 export type Folders = ReadonlyMap<string, readonly Entry[]>;
@@ -19,6 +19,14 @@ export function listRows(root: string, folders: Folders, expanded: ReadonlySet<s
     ...(entry.isDir && expanded.has(entry.path) ? listRows(entry.path, folders, expanded, sort, depth + 1) : []),
   ]);
 }
+
+/** The outermost hidden entry that is `path` or holds it. */
+export const hiddenAbove = (folders: Folders, path: string) =>
+  [...folders.values()].flat().filter(entry => entry.hidden && (path === entry.path || path.startsWith(`${entry.path}/`)))
+    .map(entry => entry.path).sort((a, b) => a.length - b.length)[0] as string | undefined;
+
+export const withoutHidden = (folders: Folders): Folders =>
+  new Map([...folders].map(([path, entries]) => [path, entries.filter(entry => !entry.hidden)]));
 
 export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);

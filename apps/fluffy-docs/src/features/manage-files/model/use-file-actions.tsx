@@ -1,6 +1,6 @@
 import { Menu } from "@tauri-apps/api/menu";
 import { useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent } from "react";
-import { createFolder, listFolder, moveEntry, nameOf, parentOf, renameEntry, revealEntry, trashEntry, type Entry } from "../../../entities/folder";
+import { createFolder, hideEntry, listFolder, moveEntry, nameOf, parentOf, renameEntry, revealEntry, trashEntry, type Entry } from "../../../entities/folder";
 import { NameField } from "../ui/name-field";
 import { dragSource, dropTarget } from "./drag";
 
@@ -9,10 +9,11 @@ type Place = {
   select: (entry: Entry | null) => void;
   reveal: (path: string) => Promise<void>;
   follow: (from: string, to: string | null) => Promise<void>;
+  refresh: () => Promise<void>;
 };
 
-/** Renaming, moving, creating and trashing in the file area, by keyboard, menu and drag. */
-export function useFileActions({ selected, select, reveal, follow }: Place, report: (message: string) => void) {
+/** Renaming, moving, creating, hiding and trashing in the file area, by keyboard, menu and drag. */
+export function useFileActions({ selected, select, reveal, follow, refresh }: Place, report: (message: string) => void) {
   const [renaming, setRenaming] = useState<string | null>(null);
 
   async function run(action: () => Promise<void>) {
@@ -41,6 +42,8 @@ export function useFileActions({ selected, select, reveal, follow }: Place, repo
 
   const trash = (path: string) => void run(async () => { await trashEntry(path); await follow(path, null); });
 
+  const hide = (path: string, hidden: boolean) => void run(async () => { await hideEntry(path, hidden); await refresh(); });
+
   function openMenu(event: MouseEvent, folder: string, entry?: Entry) {
     event.preventDefault();
     event.stopPropagation();
@@ -51,6 +54,7 @@ export function useFileActions({ selected, select, reveal, follow }: Place, repo
           ...(entry ? [{ text: "이름 변경", action: () => setRenaming(entry.path) }] : []),
           { text: "새 폴더", action: () => addFolder(folder) },
           { text: "Finder에서 보기", action: () => void run(() => revealEntry(entry?.path ?? folder)) },
+          ...(entry ? [{ text: entry.hidden ? "숨기기 취소" : "숨기기", action: () => hide(entry.path, !entry.hidden) }] : []),
           ...(entry ? [{ item: "Separator" as const }, { text: "휴지통으로 보내기", action: () => trash(entry.path) }] : []),
         ],
       });

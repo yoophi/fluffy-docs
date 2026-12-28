@@ -1,27 +1,29 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
-import { foldersTo, listFolder, parentOf, type Entry, type Folders, type Sort } from "../../../entities/folder";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { foldersTo, hiddenAbove, listFolder, parentOf, withoutHidden, type Entry, type Folders, type Sort } from "../../../entities/folder";
 
 export type View = "list" | "columns";
-type Stored = { view: View; sort: Sort };
+type Stored = { view: View; sort: Sort; showHidden: boolean };
 
 const key = (root: string) => `fluffy-docs.browse:${root}`;
 
 function stored(root: string): Stored {
   try {
-    const { view, sort } = JSON.parse(localStorage.getItem(key(root)) ?? "{}");
+    const { view, sort, showHidden } = JSON.parse(localStorage.getItem(key(root)) ?? "{}");
     return {
       view: view === "columns" ? "columns" : "list",
       sort: ["name", "modified", "size"].includes(sort?.by) ? { by: sort.by, descending: !!sort.descending } : { by: "name", descending: false },
+      showHidden: showHidden === true,
     };
   } catch {
-    return { view: "list", sort: { by: "name", descending: false } };
+    return { view: "list", sort: { by: "name", descending: false }, showHidden: false };
   }
 }
 
 /** What the file area of one directory shows. Folders are read when they are first opened. */
 export function useBrowser(root: string) {
-  const [{ view, sort }, setStored] = useState(() => stored(root));
+  const [settings, setSettings] = useState(() => stored(root));
+  const { view, sort, showHidden } = settings;
   const [folders, setFolders] = useState<Folders>(new Map());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<Entry | null>(null);
@@ -58,11 +60,14 @@ export function useBrowser(root: string) {
     }
   }
 
+  const refresh = async () => { await Promise.all([...known.current.keys()].map(read)); };
   const open = async (path: string) => known.current.get(path) ?? await read(path);
 
   useEffect(() => {
     void read(root);
     const stop = listen<{ paths: string[] }>("files-changed", ({ payload }) => {
+      // Its patterns decide about every folder.
+      if (payload.paths.some(path => path.endsWith("/.fluffydocsignore"))) return void refresh();
       for (const path of payload.paths) if (known.current.has(path)) void read(path);
     });
     const stopMoves = listen<{ from: string; to: string }>("document-moved", ({ payload }) => void follower.current(payload.from, payload.to));
@@ -75,11 +80,9 @@ export function useBrowser(root: string) {
     if (siblings) setSelected(siblings.find(entry => entry.path === selected.path) ?? null);
   }, [folders]);
 
-  function remember(next: Partial<Stored>) {
-    const value = { view, sort, ...next };
-    localStorage.setItem(key(root), JSON.stringify(value));
-    setStored(value);
-  }
+  useEffect(() => localStorage.setItem(key(root), JSON.stringify(settings)), [settings]);
+
+  const remember = (next: Partial<Stored>) => setSettings(current => ({ ...current, ...next }));
 
   const expand = (paths: readonly string[]) => setExpanded(current => new Set([...current, ...paths]));
 
@@ -132,7 +135,16 @@ export function useBrowser(root: string) {
     if (selection && affected(latest.current?.path ?? from)) await reveal(selection);
   }
 
-  return { root, place, follow, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), folders, expanded, toggle, selected, select, document, setDocument, reveal, error };
+  // Nothing in a folder that is out of sight stays selected, or a key could rename or trash it.
+  const visible = useMemo(() => showHidden ? folders : withoutHidden(folders), [folders, showHidden]);
+  const above = (path: string) => showHidden ? undefined : hiddenAbove(folders, path);
+  const placeAbove = above(place);
+
+  return {
+    root, place: placeAbove ? parentOf(placeAbove) : place, folders: visible, selected: selected && above(selected.path) ? null : selected,
+    allHidden: !!folders.get(root)?.length && !visible.get(root)?.length, refresh, showHidden, setShowHidden: (next: boolean) => remember({ showHidden: next }),
+    follow, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), expanded, toggle, select, document, reveal, error,
+  };
 }
 
 export type Browser = ReturnType<typeof useBrowser>;

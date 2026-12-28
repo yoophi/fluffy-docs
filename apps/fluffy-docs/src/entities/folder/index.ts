@@ -8,4 +8,6 @@ export const renameEntry = (path: string, name: string) => invoke<string>("renam
 export const moveEntry = (from: string, to: string) => invoke<string>("move_entry", { from, to });
 export const createFolder = (parent: string, name: string) => invoke<string>("create_folder", { parent, name });
 export const trashEntry = (path: string) => invoke<void>("trash_entry", { path });
+/** Writes a gitignore pattern to `.fluffydocsignore` of the registered directory, or takes it back. */
+export const hideEntry = (path: string, hide: boolean) => invoke<void>("hide_entry", { path, hide });
 export const revealEntry = (path: string) => invoke<void>("reveal_entry", { path });

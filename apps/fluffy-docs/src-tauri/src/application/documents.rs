@@ -1,6 +1,9 @@
 //! Reading and changing the Markdown files inside the registered directories.
 
-use super::roots::Roots;
+use super::{
+    hidden::{self, Hidden},
+    roots::Roots,
+};
 use crate::{
     domain::{is_excluded, is_markdown, parse_link, split_wikilink_heading, valid_name},
     infrastructure,
@@ -24,11 +27,13 @@ pub struct Entry {
     /// Unix time in milliseconds.
     pub modified: u64,
     pub size: u64,
+    pub hidden: bool,
 }
 
 /// The folders and Markdown files directly inside a folder.
 pub fn list(roots: &Roots, dir: &Path) -> Result<Vec<Entry>, String> {
     let dir = roots.resolve(dir)?;
+    let hidden = Hidden::of(&roots.root_of(&dir).unwrap_or_default());
     let mut entries = Vec::new();
     for item in fs::read_dir(&dir)
         .map_err(|error| error.to_string())?
@@ -54,6 +59,7 @@ pub fn list(roots: &Roots, dir: &Path) -> Result<Vec<Entry>, String> {
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
         entries.push(Entry {
             name,
+            hidden: hidden.contains(&path, data.is_dir()),
             path: path.to_string_lossy().into_owned(),
             is_dir: data.is_dir(),
             modified: modified.map_or(0, |time| time.as_millis() as u64),
@@ -374,7 +380,7 @@ pub fn rename(roots: &Roots, path: &Path, name: &str) -> Result<PathBuf, String>
         );
         valid_name(&name)?;
     }
-    relocate(&from, from.with_file_name(name))
+    relocate(roots, &from, from.with_file_name(name))
 }
 
 /// Moves an entry to the full path `to`, whose folder must exist.
@@ -393,10 +399,10 @@ pub fn move_to(roots: &Roots, from: &Path, to: &Path) -> Result<PathBuf, String>
     } else if !is_markdown(&to) {
         return Err("마크다운 파일(.md, .markdown)만 다룹니다.".into());
     }
-    relocate(&from, to)
+    relocate(roots, &from, to)
 }
 
-fn relocate(from: &Path, to: PathBuf) -> Result<PathBuf, String> {
+fn relocate(roots: &Roots, from: &Path, to: PathBuf) -> Result<PathBuf, String> {
     if from == to {
         return Ok(to);
     }
@@ -408,6 +414,10 @@ fn relocate(from: &Path, to: PathBuf) -> Result<PathBuf, String> {
     // On a case-insensitive disk a file is in its own way when only the case of its name changes.
     let itself = same_name(from, &to) && infrastructure::same_file(from, &to);
     infrastructure::rename(from, &to, itself)?;
+    // The entry has moved, so a problem here must not read as a failed move. At worst it shows again.
+    if let Err(error) = hidden::follow(roots, from, &to) {
+        eprintln!("Could not keep {} hidden: {error}", to.display());
+    }
     Ok(to)
 }
 

@@ -5,6 +5,7 @@ use crate::{
     application::{
         changes::{Change, Changes, Reverted, Sides},
         documents::{self, Document, Entry, LinkTarget},
+        hidden,
         roots::{Root, Roots},
     },
     infrastructure::watcher::Watcher,
@@ -142,6 +143,11 @@ pub fn create_folder(
 #[tauri::command(async)]
 pub fn trash_entry(roots: State<Roots>, path: PathBuf) -> Result<(), String> {
     documents::trash(&roots, &path)
+}
+
+#[tauri::command(async)]
+pub fn hide_entry(roots: State<Roots>, path: PathBuf, hide: bool) -> Result<(), String> {
+    hidden::set(&roots, &path, hide)
 }
 
 #[tauri::command(async)]

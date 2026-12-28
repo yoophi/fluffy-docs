@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { foldersTo, listRows, sortEntries, type Entry } from "./rows.ts";
+import { foldersTo, hiddenAbove, listRows, sortEntries, withoutHidden, type Entry } from "./rows.ts";
 
 const entry = (path: string, isDir = false, modified = 0, size = 0): Entry =>
-  ({ path, name: path.slice(path.lastIndexOf("/") + 1), isDir, modified, size });
+  ({ path, name: path.slice(path.lastIndexOf("/") + 1), isDir, modified, size, hidden: false });
+const hide = (item: Entry): Entry => ({ ...item, hidden: true });
 const byName = { by: "name", descending: false } as const;
 const names = (entries: Entry[]) => entries.map(item => item.name);
 
@@ -32,4 +33,15 @@ test("only the children of expanded folders are rows", () => {
 test("there is one column for each folder on the way", () => {
   assert.deepEqual(foldersTo("/r", "/r"), ["/r"]);
   assert.deepEqual(foldersTo("/r", "/r/a/b"), ["/r", "/r/a", "/r/a/b"]);
+});
+
+test("a hidden entry leaves its siblings and takes everything in it along", () => {
+  const folders = new Map([
+    ["/r", [hide(entry("/r/a", true)), entry("/r/ab", true), hide(entry("/r/y.md")), entry("/r/z.md")]],
+    ["/r/a", [hide(entry("/r/a/b", true))]],
+  ]);
+  assert.deepEqual(names(listRows("/r", withoutHidden(folders), new Set(["/r/a"]), byName).map(row => row.entry)), ["ab", "z.md"]);
+  assert.equal(hiddenAbove(folders, "/r/a/b/x.md"), "/r/a");
+  assert.equal(hiddenAbove(folders, "/r/a"), "/r/a");
+  assert.equal(hiddenAbove(folders, "/r/ab/x.md"), undefined);
 });

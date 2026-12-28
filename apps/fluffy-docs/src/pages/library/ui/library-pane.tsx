@@ -1,6 +1,6 @@
 import { IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
-import { Columns3, List } from "lucide-react";
+import { Columns3, Eye, EyeOff, List } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DocumentView, followLink, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
@@ -28,7 +28,7 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
   const changed = useMemo(() => new Set(review.changes.map(change => change.path)), [review.changes]);
   const tools: EntryTools = {
     ...files,
-    name: entry => <>{files.name(entry)}{changed.has(entry.path) && <span className="entry-changed" role="img" aria-label="agent가 변경함" />}</>,
+    name: entry => <>{files.name(entry)}{entry.hidden && <EyeOff className="entry-hidden" size={13} role="img" aria-label="숨김" />}{changed.has(entry.path) && <span className="entry-changed" role="img" aria-label="agent가 변경함" />}</>,
   };
   const [jump, setJump] = useState<LinkTarget | null>(null);
   const target = useMemo(() => !browser.document ? null : jump?.path === browser.document ? jump : { path: browser.document, heading: null }, [browser.document, jump]);
@@ -85,13 +85,14 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
             <header className="library-bar">
               <h1 title={root.path}>{root.name}</h1>
               <Toolbar aria-label="보기 방식">
+                <IconButton aria-label="숨긴 항목 보기" title="숨긴 항목 보기" aria-pressed={browser.showHidden} onClick={() => browser.setShowHidden(!browser.showHidden)}><Eye size={16} /></IconButton>
                 <IconButton aria-label="목록으로 보기" title="목록으로 보기 (⌘1)" aria-pressed={browser.view === "list"} onClick={() => browser.setView("list")}><List size={16} /></IconButton>
                 <IconButton aria-label="열로 보기" title="열로 보기 (⌘2)" aria-pressed={browser.view === "columns"} onClick={() => browser.setView("columns")}><Columns3 size={16} /></IconButton>
               </Toolbar>
             </header>
             <div className="library-entries" {...files.folder(root.path)} onKeyDown={files.onKeyDown}>
               {browser.error ? <p className="library-note" role="alert">{browser.error}</p>
-                : browser.folders.get(root.path)?.length === 0 ? <p className="library-note">마크다운 문서가 없습니다.</p>
+                : browser.folders.get(root.path)?.length === 0 ? <p className="library-note">{browser.allHidden ? "숨긴 항목만 있습니다." : "마크다운 문서가 없습니다."}</p>
                 : browser.view === "list" ? <ListView browser={browser} tools={tools} /> : <ColumnView browser={browser} tools={tools} />}
             </div>
           </section>

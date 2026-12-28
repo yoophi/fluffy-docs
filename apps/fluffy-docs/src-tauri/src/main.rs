@@ -53,6 +53,7 @@ fn main() {
             inbound::move_entry,
             inbound::create_folder,
             inbound::trash_entry,
+            inbound::hide_entry,
             inbound::reveal_entry,
             inbound::list_changes,
             inbound::change_sides,
