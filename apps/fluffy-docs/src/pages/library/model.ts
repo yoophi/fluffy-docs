@@ -9,7 +9,13 @@ export function useRoots(report: (error: unknown) => void) {
   const [chosen, setChosen] = useState(() => localStorage.getItem(ACTIVE));
   const active = roots?.find(root => root.path === chosen && root.available) ?? roots?.find(root => root.available) ?? null;
 
-  useEffect(() => { listRoots().then(setRoots, report); }, []);
+  // Again whenever the window comes to the front: a disk may have been plugged in or taken out.
+  useEffect(() => {
+    const load = () => void listRoots().then(setRoots, report);
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, []);
 
   function activate(path: string) {
     localStorage.setItem(ACTIVE, path);

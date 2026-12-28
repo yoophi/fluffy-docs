@@ -60,7 +60,7 @@ export function LibraryPage() {
         <ResizablePanel defaultSize="200px" minSize="140px" maxSize="360px"><Sidebar model={model} moveInto={moveInto} openSettings={() => setSettings(true)} /></ResizablePanel>
         <ResizableHandle />
         <ResizablePanel minSize="480px">
-          {model.roots?.filter(root => opened.includes(root.path)).map(root => <LibraryPane key={root.path} root={root} active={root.path === active} visit={visit} message={message} report={setMessage} openSettings={() => setSettings(true)} models={settings ? models : null} />)}
+          {model.roots?.filter(root => root.available && opened.includes(root.path)).map(root => <LibraryPane key={root.path} root={root} active={root.path === active} visit={visit} message={message} report={setMessage} openSettings={() => setSettings(true)} models={settings ? models : null} />)}
           {model.roots && !model.active && (
             <div className="library-empty">
               <p>{model.roots.length ? "등록한 디렉터리를 찾을 수 없습니다." : "마크다운이 있는 디렉터리를 등록하세요."}</p>

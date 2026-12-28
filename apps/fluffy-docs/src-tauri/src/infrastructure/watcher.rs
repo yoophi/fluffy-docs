@@ -47,10 +47,14 @@ impl Watcher {
     pub fn watch(&self, dirs: &[PathBuf]) {
         let mut state = self.0.lock().unwrap();
         let (watcher, watched) = &mut *state;
-        for gone in watched.iter().filter(|dir| !dirs.contains(dir)) {
-            let _ = watcher.unwatch(gone);
+        // A disk that was taken out has to be watched anew when it comes back.
+        let (kept, gone): (Vec<_>, _) = std::mem::take(watched)
+            .into_iter()
+            .partition(|dir| dirs.contains(dir) && dir.is_dir());
+        *watched = kept;
+        for dir in &gone {
+            let _ = watcher.unwatch(dir);
         }
-        watched.retain(|dir| dirs.contains(dir));
         for dir in dirs {
             if watched.contains(dir) || !dir.is_dir() {
                 continue;
@@ -87,5 +91,22 @@ mod tests {
         watcher.watch(&[]);
         fs::write(root.join("b.md"), "").unwrap();
         assert!(reports.recv_timeout(Duration::from_millis(800)).is_err());
+    }
+
+    #[test]
+    fn a_directory_that_comes_back_is_watched_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap().join("disk");
+        fs::create_dir(&root).unwrap();
+        let watcher = Watcher::new(|_| ()).unwrap();
+        let watched = || watcher.0.lock().unwrap().1.len();
+        watcher.watch(&[root.clone()]);
+        assert_eq!(watched(), 1);
+        fs::remove_dir(&root).unwrap();
+        watcher.watch(&[root.clone()]);
+        assert_eq!(watched(), 0);
+        fs::create_dir(&root).unwrap();
+        watcher.watch(&[root.clone()]);
+        assert_eq!(watched(), 1);
     }
 }

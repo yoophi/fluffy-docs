@@ -24,9 +24,11 @@ pub fn follow_roots(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
-pub fn list_roots(roots: State<Roots>) -> Vec<Root> {
-    roots.list()
+/// Also takes up directories on disks that came back since the last call.
+#[tauri::command(async)]
+pub fn list_roots(app: AppHandle) -> Vec<Root> {
+    follow_roots(&app);
+    app.state::<Roots>().list()
 }
 
 /// Asks for one or more folders. Cancelling leaves the list as it is.
