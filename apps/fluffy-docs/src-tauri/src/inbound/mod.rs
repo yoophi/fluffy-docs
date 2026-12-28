@@ -171,7 +171,9 @@ pub fn revert_change(window: WebviewWindow, id: String) -> Result<(), String> {
     };
     let confirmed = || {
         app.dialog()
-            .message("agent가 고친 뒤 다시 바뀐 파일입니다. 되돌리면 그 변경도 사라집니다.")
+            .message(
+                "agent가 고친 뒤 다시 바뀐 파일입니다. 되돌리면 지금 내용은 휴지통으로 갑니다.",
+            )
             .title("되돌리기")
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(

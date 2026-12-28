@@ -14,6 +14,14 @@ use std::{
 /// Replaces the file in one step, so a crash never leaves half a document.
 /// Its permissions, Finder tags and other attributes stay.
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    successor(path, bytes)?
+        .persist(path)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// A temporary file next to `path` that can take its place.
+fn successor(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
     let tmp = temporary(path, bytes)?;
     if let Ok(data) = fs::metadata(path) {
         let (source, target) = (c_path(path)?, c_path(tmp.path())?);
@@ -31,8 +39,51 @@ pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
         }
         fs::set_permissions(tmp.path(), data.permissions()).map_err(|e| e.to_string())?;
     }
-    tmp.persist(path).map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(tmp)
+}
+
+/// Like `write_bytes`, but only while the file still holds what `expected` accepts; false otherwise.
+/// The two files trade places and the old one is checked afterwards, so a save by another app
+/// cannot slip in between the check and the change.
+pub fn replace(
+    path: &Path,
+    bytes: &[u8],
+    expected: impl Fn(&[u8]) -> bool,
+) -> Result<bool, String> {
+    let tmp = successor(path, bytes)?;
+    match swap(tmp.path(), path) {
+        Ok(()) => {}
+        // shortcut: disks without swap (exFAT, network) keep a tiny gap here, lock the file if that ever bites.
+        Err(error) if error.raw_os_error() == Some(libc::ENOTSUP) => {
+            let same = expected(&fs::read(path).map_err(|e| e.to_string())?);
+            if same {
+                tmp.persist(path).map_err(|e| e.to_string())?;
+            }
+            return Ok(same);
+        }
+        Err(error) => return Err(describe(error, path)),
+    }
+    if fs::read(tmp.path()).is_ok_and(|old| expected(&old)) {
+        return Ok(true);
+    }
+    // Dropping the temporary file deletes it, so the other text has to leave it first.
+    if let Err(error) = swap(tmp.path(), path) {
+        let kept = tmp.keep().map_err(|e| e.to_string())?.1;
+        return Err(format!("{error}: {}", kept.display()));
+    }
+    Ok(false)
+}
+
+fn swap(a: &Path, b: &Path) -> io::Result<()> {
+    let (a, b) = (
+        CString::new(a.as_os_str().as_bytes())?,
+        CString::new(b.as_os_str().as_bytes())?,
+    );
+    // SAFETY: both arguments are NUL-terminated strings that outlive the call.
+    match unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
 }
 
 /// Like `write_bytes`, for a file that must not exist yet.
@@ -113,6 +164,18 @@ pub fn server_executable() -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_saved_by_someone_else_in_the_meantime_is_not_replaced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("a.md");
+        fs::write(&path, "one").unwrap();
+        assert!(replace(&path, b"two", |old| old == b"one").unwrap());
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert!(!replace(&path, b"three", |old| old == b"one").unwrap());
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_replaced_file_keeps_its_permissions_and_finder_tags() {

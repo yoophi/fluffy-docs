@@ -276,10 +276,13 @@ pub fn write(
             path
         }
     };
-    if expected.is_some() {
-        infrastructure::write_bytes(&path, text.as_bytes())?;
-    } else {
-        infrastructure::create(&path, text.as_bytes())?;
+    match expected {
+        Some(version) => {
+            if !infrastructure::replace(&path, text.as_bytes(), |old| version_of(old) == version)? {
+                return Err(CHANGED.into());
+            }
+        }
+        None => infrastructure::create(&path, text.as_bytes())?,
     }
     Ok(Document {
         path: path.to_string_lossy().into_owned(),
@@ -313,9 +316,11 @@ pub fn edit(
     }
 }
 
+const CHANGED: &str = "문서가 그 사이 바뀌었습니다. 다시 읽고 고치세요.";
+
 pub fn check_version(current: &Document, expected: &str) -> Result<(), String> {
     if current.version != expected {
-        return Err("문서가 그 사이 바뀌었습니다. 다시 읽고 고치세요.".into());
+        return Err(CHANGED.into());
     }
     Ok(())
 }

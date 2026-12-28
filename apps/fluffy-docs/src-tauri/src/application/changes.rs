@@ -211,7 +211,8 @@ impl Changes {
         let version = current.as_ref().map(|document| document.version.clone());
         let known = records
             .iter()
-            .filter(|record| record.path == path)
+            // What went to the Trash has nothing to do with a new document in its place.
+            .filter(|record| record.path == path && (record.version.is_some() || current.is_none()))
             .max_by_key(|record| record.version.is_some())
             .cloned();
         let mut record = match &known {
@@ -294,6 +295,7 @@ impl Changes {
     }
 
     /// Brings a document back to how it was. Never replaces another document that took its place.
+    /// A forced revert puts the text it discards in the Trash.
     pub fn revert(&self, roots: &Roots, id: &str, force: bool) -> Result<Reverted, String> {
         let mut records = self.records.lock().unwrap();
         let record = get(&records, id)?;
@@ -313,10 +315,19 @@ impl Changes {
                     if record.moved() {
                         documents::move_to(roots, &record.path, &before.path)?;
                     }
-                    infrastructure::write_bytes(
+                    if force {
+                        documents::trash(roots, &before.path)?;
+                        documents::write(roots, &before.path, &before.text, None)?;
+                    } else if !infrastructure::replace(
                         &roots.resolve(&before.path)?,
                         before.text.as_bytes(),
-                    )?;
+                        |old| Some(version_of(old)) == record.version,
+                    )? {
+                        if record.moved() {
+                            documents::move_to(roots, &before.path, &record.path)?;
+                        }
+                        return Ok(Reverted::ChangedSince);
+                    }
                 }
             }
         }
@@ -514,14 +525,62 @@ mod tests {
         assert_eq!(f.changes.list(&f.root).len(), 1);
     }
 
+    /// Takes the test files with this unique name out of the real Trash and returns their texts.
+    fn take_from_trash(name: &str) -> Vec<String> {
+        let trash = PathBuf::from(std::env::var("HOME").unwrap()).join(".Trash");
+        let mut texts = Vec::new();
+        for item in fs::read_dir(trash).into_iter().flatten().flatten() {
+            let found = item.file_name().to_string_lossy().into_owned();
+            if found.starts_with(name.trim_end_matches(".md")) {
+                texts.push(fs::read_to_string(item.path()).unwrap());
+                fs::remove_file(item.path()).unwrap();
+            }
+        }
+        texts
+    }
+
     #[test]
-    fn a_document_changed_since_is_not_reverted_without_force() {
+    fn a_forced_revert_leaves_the_later_text_in_the_trash() {
         let f = fixture();
-        f.edit("a.md", "one", "two");
-        fs::write(f.root.join("a.md"), "mine").unwrap();
+        let name = format!("fluffy-docs-forced-{}.md", std::process::id());
+        fs::write(f.root.join(&name), "one").unwrap();
+        f.edit(&name, "one", "two");
+        fs::write(f.root.join(&name), "mine").unwrap();
         assert_eq!(f.revert(false), Reverted::ChangedSince);
-        assert_eq!(f.text("a.md").unwrap(), "mine");
+        assert_eq!(f.text(&name).unwrap(), "mine");
         assert_eq!(f.revert(true), Reverted::Done);
+        assert_eq!(f.text(&name).unwrap(), "one");
+        assert_eq!(take_from_trash(&name), ["mine"]);
+    }
+
+    #[test]
+    fn a_new_document_does_not_inherit_the_change_of_a_trashed_one() {
+        let f = fixture();
+        let old = Record {
+            id: "old".into(),
+            path: f.root.join("a.md"),
+            before: Some(Before {
+                path: f.root.join("a.md"),
+                text: "trashed".into(),
+            }),
+            version: None,
+            shared: false,
+        };
+        f.changes.save(&old).unwrap();
+        let changes = Changes::load(f.store.clone());
+        let path = f.root.join("a.md");
+        changes
+            .edit(&f.roots, &path, "one", "two", &f.version("a.md"))
+            .unwrap();
+        let list = changes.list(&f.root);
+        assert_eq!(list.len(), 2);
+        let new = list.iter().find(|change| change.id != "old").unwrap();
+        assert_eq!(
+            changes.revert(&f.roots, &new.id, false).unwrap(),
+            Reverted::Done
+        );
+        assert_eq!(f.text("a.md").unwrap(), "one");
+        assert!(changes.revert(&f.roots, "old", true).is_err());
         assert_eq!(f.text("a.md").unwrap(), "one");
     }
 
@@ -619,15 +678,6 @@ mod tests {
         assert_eq!(f.revert(false), Reverted::Done);
         assert_eq!(f.text(&name), None);
 
-        let trash = PathBuf::from(std::env::var("HOME").unwrap()).join(".Trash");
-        for item in fs::read_dir(trash).into_iter().flatten().flatten() {
-            if item
-                .file_name()
-                .to_string_lossy()
-                .starts_with(name.trim_end_matches(".md"))
-            {
-                fs::remove_file(item.path()).unwrap();
-            }
-        }
+        assert_eq!(take_from_trash(&name).len(), 2);
     }
 }
