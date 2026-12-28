@@ -13,6 +13,12 @@ use tauri::{Emitter, Manager};
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Whatever a document contains, the window never leaves the app for another page.
+        .plugin(
+            tauri::plugin::Builder::<_>::new("stay")
+                .on_navigation(|_, url| agent::own_origin(url).is_some())
+                .build(),
+        )
         .setup(|app| {
             let config = app.path().app_config_dir()?;
             std::fs::create_dir_all(&config)?;

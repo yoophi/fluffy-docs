@@ -67,14 +67,7 @@ pub async fn agent_connection(
 ) -> Result<WindowConnection, String> {
     let url = window.url().map_err(|error| error.to_string())?;
     // The server checks the origin at issuance and again on each browser call.
-    let origin = match (url.scheme(), url.host_str(), url.port()) {
-        ("tauri", Some("localhost"), None) => "tauri://localhost",
-        ("http", Some("tauri.localhost"), None) => "http://tauri.localhost",
-        ("http", Some("localhost"), Some(1428)) if cfg!(debug_assertions) => {
-            "http://localhost:1428"
-        }
-        _ => return Err("This window cannot connect to the agent server.".into()),
-    };
+    let origin = own_origin(&url).ok_or("This window cannot connect to the agent server.")?;
     state
         .connected
         .lock()
@@ -84,4 +77,39 @@ pub async fn agent_connection(
         .server
         .window_connection(state.identity(window.label(), origin))
         .await
+}
+
+/// The origin of a page that belongs to this app, or `None` for any other page.
+pub fn own_origin(url: &tauri::Url) -> Option<&'static str> {
+    match (url.scheme(), url.host_str(), url.port()) {
+        ("tauri", Some("localhost"), None) => Some("tauri://localhost"),
+        ("http", Some("tauri.localhost"), None) => Some("http://tauri.localhost"),
+        ("http", Some("localhost"), Some(1428)) if cfg!(debug_assertions) => {
+            Some("http://localhost:1428")
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::own_origin;
+
+    #[test]
+    fn only_the_pages_of_this_app_are_its_own() {
+        let own = |url: &str| own_origin(&url.parse().unwrap());
+        assert_eq!(
+            own("tauri://localhost/index.html"),
+            Some("tauri://localhost")
+        );
+        assert_eq!(own("http://localhost:1428/"), Some("http://localhost:1428"));
+        for url in [
+            "https://example.com/",
+            "http://localhost.example.com:1428/",
+            "http://localhost:3000/",
+            "file:///etc/hosts",
+        ] {
+            assert_eq!(own(url), None, "{url}");
+        }
+    }
 }

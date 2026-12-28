@@ -5,6 +5,7 @@ import { MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@y
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { followLink, readDocument, type DocumentFile, type LinkTarget } from "..";
 import { findHeading } from "../model/heading";
+import { linkAddress } from "../model/links";
 import "./document-view.css";
 
 // The viewer only uses these for its annotation toolbar, which document-view.css hides.
@@ -67,7 +68,8 @@ export function DocumentView({ target, onOpen, report }: { target: LinkTarget; o
 
   // Every link is handled here: the viewer itself only passes on those starting with `./`.
   function follow(event: MouseEvent) {
-    const href = (event.target as Element).closest("a")?.getAttribute("href");
+    const link = (event.target as Element).closest("a");
+    const href = link && linkAddress(link);
     if (href == null) return;
     event.preventDefault();
     event.stopPropagation();
