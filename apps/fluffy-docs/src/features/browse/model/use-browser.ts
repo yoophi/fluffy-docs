@@ -32,6 +32,8 @@ export function useBrowser(root: string) {
   const known = useRef(folders);
   const latest = useRef(selected);
   latest.current = selected;
+  const follower = useRef(follow);
+  follower.current = follow;
 
   function put(change: (next: Map<string, readonly Entry[]>) => void) {
     const next = new Map(known.current);
@@ -47,7 +49,10 @@ export function useBrowser(root: string) {
       if (path === root) setError("");
       return entries;
     } catch (reason) {
-      put(next => next.delete(path));
+      // A folder that comes back later starts closed and is read again when it is opened.
+      const gone = (item: string) => item === path || item.startsWith(`${path}/`);
+      put(next => { for (const item of [...next.keys()]) if (gone(item)) next.delete(item); });
+      setExpanded(current => new Set([...current].filter(item => !gone(item))));
       if (path === root) setError(String(reason));
       return [];
     }
@@ -60,7 +65,8 @@ export function useBrowser(root: string) {
     const stop = listen<{ paths: string[] }>("files-changed", ({ payload }) => {
       for (const path of payload.paths) if (known.current.has(path)) void read(path);
     });
-    return () => { void stop.then(off => off()); };
+    const stopMoves = listen<{ from: string; to: string }>("document-moved", ({ payload }) => void follower.current(payload.from, payload.to));
+    return () => { void stop.then(off => off()); void stopMoves.then(off => off()); };
   }, [root]);
 
   // The selection follows its folder: fresh details after a change, nothing once the file is gone.

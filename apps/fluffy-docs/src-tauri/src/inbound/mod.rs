@@ -162,6 +162,14 @@ pub fn change_sides(changes: State<Changes>, id: String) -> Result<Sides, String
     changes.sides(&id)
 }
 
+/// Lets the screen stay with a document it did not move itself.
+fn moved(app: &AppHandle, from: &Path, to: &str) {
+    let _ = app.emit(
+        "document-moved",
+        serde_json::json!({ "from": from, "to": to }),
+    );
+}
+
 #[tauri::command(async)]
 pub fn revert_change(window: WebviewWindow, id: String) -> Result<(), String> {
     let app = window.app_handle();
@@ -183,10 +191,18 @@ pub fn revert_change(window: WebviewWindow, id: String) -> Result<(), String> {
             .parent(&window)
             .blocking_show()
     };
+    let changes = app.state::<Changes>().list(Path::new("/"));
+    let change = changes.into_iter().find(|change| change.id == id);
     let result = match revert(false) {
-        Ok(Reverted::ChangedSince) if confirmed() => revert(true).map(|_| ()),
-        other => other.map(|_| ()),
+        Ok(Reverted::ChangedSince) if confirmed() => revert(true),
+        other => other,
     };
+    if let (Ok(Reverted::Done), Some(change)) = (&result, change) {
+        if let Some(back) = change.moved_from {
+            moved(app, Path::new(&change.path), &back);
+        }
+    }
+    let result = result.map(|_| ());
     let _ = app.emit("changes-changed", ());
     result
 }

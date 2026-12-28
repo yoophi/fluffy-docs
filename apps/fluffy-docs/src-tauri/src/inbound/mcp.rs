@@ -1,5 +1,6 @@
 //! The document tools agents use, inside the app and out, served over HTTP on this computer only.
 
+use super::moved;
 use crate::application::{
     changes::Changes,
     documents::{self, Document, Link},
@@ -16,7 +17,7 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 use std::{
     net::{SocketAddr, TcpListener},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -203,7 +204,7 @@ impl FluffyDocsServer {
                 })
                 .collect(),
             active_directory: showing.root,
-            open_document: showing.document,
+            open_document: showing.document.filter(|path| Path::new(path).is_file()),
         })
     }
 
@@ -289,11 +290,16 @@ impl FluffyDocsServer {
         &self,
         Parameters(args): Parameters<MoveDocument>,
     ) -> Result<Json<Written>, CallToolResult> {
-        self.change(move |changes, roots| {
-            changes.move_to(roots, &args.path, &args.new_path, &args.expected_version)
-        })
-        .await
-        .map(|document| Json(document.into()))
+        let (from, document) = self
+            .change(move |changes, roots| {
+                let from = roots.resolve(&args.path)?;
+                let document =
+                    changes.move_to(roots, &args.path, &args.new_path, &args.expected_version)?;
+                Ok((from, document))
+            })
+            .await?;
+        moved(&self.app, &from, &document.path);
+        Ok(Json(document.into()))
     }
 
     #[tool(description = "Move a document to the Trash. The user can restore it in the app.")]

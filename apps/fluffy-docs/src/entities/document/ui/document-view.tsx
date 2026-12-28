@@ -5,7 +5,7 @@ import { MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@y
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { followLink, readDocument, type DocumentFile, type LinkTarget } from "..";
 import { findHeading } from "../model/heading";
-import { linkAddress } from "../model/links";
+import { linkAddress, touches } from "../model/links";
 import "./document-view.css";
 
 // The viewer only uses these for its annotation toolbar, which document-view.css hides.
@@ -38,7 +38,7 @@ export function DocumentView({ target, onOpen, report }: { target: LinkTarget; o
       reason => { if (current) { setFile(null); setError(String(reason)); } },
     );
     void load();
-    const stop = listen<{ paths: string[] }>("files-changed", ({ payload }) => { if (payload.paths.includes(path)) void load(); });
+    const stop = listen<{ paths: string[] }>("files-changed", ({ payload }) => { if (touches(payload.paths, path)) void load(); });
     return () => { current = false; void stop.then(off => off()); };
   }, [path]);
 
