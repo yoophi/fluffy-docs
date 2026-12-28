@@ -4,7 +4,7 @@
 .document-view img { display: inline-block; max-width: 100%; height: auto; }
 
 /* The viewer always draws its delete and comment tools on each block; this app selects blocks for the agent instead. */
-.document-view [data-block-id] { padding-inline-end: 0; border-inline-end: 0; border-radius: 4px; box-shadow: -8px 0 0 var(--card), -10px 0 0 var(--border); cursor: default; }
+.document-view [data-block-id] { padding-inline-end: 0; border-inline-end: 0; border-radius: 4px; cursor: default; }
 .document-view [data-block-id]:hover:not([aria-current], :has([data-block-id]:hover)) { background: var(--muted); box-shadow: -8px 0 0 var(--muted), -10px 0 0 var(--input); }
 .document-view [data-block-id][aria-current] { background: var(--selection); box-shadow: -8px 0 0 var(--selection), -10px 0 0 var(--primary); }
 .document-view [data-block-id][aria-current] :is(pre, blockquote, th) { background: transparent; }
