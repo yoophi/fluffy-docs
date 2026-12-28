@@ -7,7 +7,7 @@
 .list-view th button { display: flex; gap: 4px; width: 100%; padding: 5px 10px; color: var(--muted-foreground); font-size: 11px; }
 .list-view td { padding: 0 10px; overflow: hidden; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
 .list-view td:first-child { padding-inline: 4px; color: var(--foreground); font-size: 13px; }
-.list-view tbody tr:hover { background: var(--muted); }
+.list-view tbody tr:not([aria-selected="true"]):hover { background: var(--muted); }
 .list-view tr[aria-selected="true"], .column-entry[aria-selected="true"] { background: var(--selection); }
 .list-view:focus tr[aria-selected="true"], .column-view:focus .column-entry[aria-selected="true"] { box-shadow: inset 2px 0 var(--primary); }
 .entry-name { display: flex; align-items: center; gap: 5px; min-width: 0; }
@@ -20,6 +20,6 @@ tr[aria-expanded="true"] .entry-toggle svg { rotate: 90deg; }
 .column-view { display: flex; height: 100%; overflow-x: auto; }
 .column { flex: none; width: 210px; height: 100%; padding: 4px; overflow-y: auto; border-inline-end: 1px solid var(--border); }
 .column-entry { display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 5px; line-height: 26px; }
-.column-entry:hover { background: var(--muted); }
+.column-entry:not([aria-selected="true"]):hover { background: var(--muted); }
 .column-entry[data-open]:not([aria-selected="true"]) { background: var(--muted); }
 .column-entry > svg:last-child:not(:first-child) { color: var(--muted-foreground); }

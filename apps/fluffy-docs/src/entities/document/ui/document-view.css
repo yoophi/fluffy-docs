@@ -1,0 +1,8 @@
+.document-view { height: 100%; padding: 20px 28px 96px; overflow: auto; background: var(--card); }
+.document-view .markdown-viewer { max-width: 780px; margin-inline: auto; }
+.document-view a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.document-view img { display: inline-block; max-width: 100%; height: auto; }
+
+/* The viewer always draws its delete and comment tools on each block; annotations are not part of this app yet. */
+.document-view [data-block-id] { padding-inline-end: 0; border-inline-end: 0; }
+.document-view [data-block-id] > .absolute { display: none; }

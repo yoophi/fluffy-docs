@@ -27,7 +27,10 @@ fn main() {
             inbound::list_roots,
             inbound::add_roots,
             inbound::remove_root,
-            inbound::list_folder
+            inbound::list_folder,
+            inbound::read_document,
+            inbound::resolve_link,
+            inbound::open_external
         ])
         .run(tauri::generate_context!())
         .expect("failed to run fluffy-docs");

@@ -1,6 +1,6 @@
 use crate::{
     application::{
-        documents::{self, Entry},
+        documents::{self, Document, Entry, LinkTarget},
         roots::{Root, Roots},
     },
     infrastructure::watcher::Watcher,
@@ -58,4 +58,36 @@ pub fn remove_root(app: AppHandle, path: PathBuf) -> Result<Vec<Root>, String> {
 #[tauri::command(async)]
 pub fn list_folder(roots: State<Roots>, path: PathBuf) -> Result<Vec<Entry>, String> {
     documents::list(&roots, &path)
+}
+
+#[tauri::command(async)]
+pub fn read_document(roots: State<Roots>, path: PathBuf) -> Result<Document, String> {
+    documents::read(&roots, &path)
+}
+
+#[tauri::command(async)]
+pub fn resolve_link(
+    roots: State<Roots>,
+    from: PathBuf,
+    href: String,
+) -> Result<Option<LinkTarget>, String> {
+    documents::resolve_link(&roots, &from, &href)
+}
+
+/// Opens a link of a document in the default browser or mail app.
+#[tauri::command(async)]
+pub fn open_external(url: String) -> Result<(), String> {
+    let scheme = url
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !matches!(scheme.as_str(), "http" | "https" | "mailto") {
+        return Err("웹 주소와 메일 주소만 엽니다.".into());
+    }
+    std::process::Command::new("open")
+        .arg(url)
+        .status()
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }
