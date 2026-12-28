@@ -1,11 +1,11 @@
 import { IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import { Columns3, List } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DocumentView, followLink, reportContext, type LinkTarget } from "../../../entities/document";
+import { DocumentView, followLink, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
 import type { Root } from "../../../entities/root";
-import { documentMention, useDirectoryAgent } from "../../../features/agent-chat";
+import { blockMention, documentMention, useDirectoryAgent } from "../../../features/agent-chat";
 import { ColumnView, ListView, useBrowser, type EntryTools } from "../../../features/browse";
 import { useFileActions } from "../../../features/manage-files";
 import { ChangesDialog, useChanges } from "../../../features/review-changes";
@@ -32,6 +32,17 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
   };
   const [jump, setJump] = useState<LinkTarget | null>(null);
   const target = useMemo(() => !browser.document ? null : jump?.path === browser.document ? jump : { path: browser.document, heading: null }, [browser.document, jump]);
+
+  // The selected blocks belong to one document and go with the next message.
+  const [picked, setPicked] = useState<{ path: string | null; blocks: MarkdownBlock[] }>({ path: null, blocks: [] });
+  const blocks = picked.path === browser.document ? picked.blocks : [];
+  const setBlocks = (next: MarkdownBlock[]) => setPicked({ path: browser.document, blocks: next });
+  const input = useRef<HTMLTextAreaElement>(null);
+  /** Empties the selection for a message being sent. The returned function brings it back when that failed. */
+  function takeBlocks() {
+    setBlocks([]);
+    return () => setPicked(current => current.blocks.length ? current : picked);
+  }
 
   function open(next: LinkTarget) {
     report("");
@@ -87,14 +98,17 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
         </ResizablePanel>
         <ResizableHandle />
         <ResizablePanel minSize="260px">
-          <section className="library-document" aria-label="문서">
+          <section className="library-document" aria-label="문서"
+            onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) setBlocks([]); }}>
             {target
               ? <>
                   <header className="library-bar"><h2 title={target.path}>{target.path.slice(root.path.length + 1)}</h2></header>
-                  <DocumentView target={target} onOpen={open} report={report} />
+                  <DocumentView target={target} selected={blocks} onSelect={setBlocks} onAsk={() => input.current?.focus()} onOpen={open} report={report} />
                 </>
               : <p className="library-note">문서를 고르면 여기에 표시합니다.</p>}
             <AgentChat agent={agent} reading={browser.document ? documentMention(root.path, browser.document) : null}
+              blocks={browser.document ? blocks.map(block => blockMention(root.path, browser.document!, block)) : []}
+              removeBlock={index => setBlocks(blocks.filter((_, at) => at !== index))} takeBlocks={takeBlocks} input={input}
               onLink={href => void followLink(browser.document ?? `${root.path}/_.md`, href, open, report)} />
           </section>
         </ResizablePanel>

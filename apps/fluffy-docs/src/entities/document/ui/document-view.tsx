@@ -1,9 +1,10 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { parseMarkdownToBlocks, stripInlineMarkdown } from "@yoophi/markdown-annotation-core";
+import { parseMarkdownToBlocks, stripInlineMarkdown, type MarkdownBlock } from "@yoophi/markdown-annotation-core";
 import { MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@yoophi/markdown-annotation-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { followLink, readDocument, type DocumentFile, type LinkTarget } from "..";
+import { keepSelected, select } from "../model/blocks";
 import { findHeading } from "../model/heading";
 import { linkAddress, touches } from "../model/links";
 import "./document-view.css";
@@ -22,9 +23,12 @@ function localPath(document: string, src: string) {
 
 /**
  * A document, kept up to date with its file. `target` names it, with the heading to show.
- * `onOpen` receives the documents its links lead to.
+ * `onOpen` receives the documents its links lead to. `onAsk` is called when the user picked a block to write about.
  */
-export function DocumentView({ target, onOpen, report }: { target: LinkTarget; onOpen: (target: LinkTarget) => void; report: (message: string) => void }) {
+export function DocumentView({ target, selected, onSelect, onAsk, onOpen, report }: {
+  target: LinkTarget; selected: MarkdownBlock[]; onSelect: (blocks: MarkdownBlock[]) => void; onAsk: () => void;
+  onOpen: (target: LinkTarget) => void; report: (message: string) => void;
+}) {
   const { path } = target;
   const [file, setFile] = useState<DocumentFile | null>(null);
   const [error, setError] = useState("");
@@ -51,6 +55,47 @@ export function DocumentView({ target, onOpen, report }: { target: LinkTarget; o
       try { image.src = convertFileSrc(localPath(file.path, src)); } catch { /* a malformed address stays a broken image */ }
     }
   }, [blocks]);
+
+  useEffect(() => { if (selected.length) onSelect(keepSelected(selected, blocks)); }, [blocks]);
+
+  // The viewer draws each block with its ID. Marking them here saves drawing the whole document for each click.
+  const shells = () => [...container.current?.querySelectorAll<HTMLElement>("[data-block-id]") ?? []];
+  useLayoutEffect(() => {
+    const ids = new Set(selected.map(block => block.id));
+    for (const shell of shells()) {
+      if (ids.has(shell.dataset.blockId!)) shell.setAttribute("aria-current", "true");
+      else shell.removeAttribute("aria-current");
+    }
+  }, [blocks, selected]);
+  // One block at a time can be reached with Tab; the arrow keys go on from there.
+  useLayoutEffect(() => shells().forEach((shell, index) => { shell.tabIndex = index ? -1 : 0; }), [blocks]);
+
+  const blockOf = (element: Element) => {
+    const id = element.closest<HTMLElement>("[data-block-id]")?.dataset.blockId;
+    return blocks.find(block => block.id === id);
+  };
+
+  function pick(event: MouseEvent) {
+    // A click that ends a text selection, or one on a control of a chart, is not about the block.
+    if (!window.getSelection()?.isCollapsed || (event.target as Element).closest("button, summary")) return;
+    const block = blockOf(event.target as Element);
+    if (!block) return void (event.metaKey || onSelect([]));
+    onSelect(select(selected, block, event.metaKey));
+    onAsk();
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    const shell = event.target as HTMLElement;
+    if (!shell.matches("[data-block-id]")) return;
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (step) {
+      const all = shells(), next = all[all.indexOf(shell) + step];
+      if (next) { shell.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+    } else if (event.key === " ") onSelect(select(selected, blockOf(shell)!, true));
+    else if (event.key === "Enter") onAsk();
+    else return;
+    event.preventDefault();
+  }
 
   function showHeading(heading: string) {
     const headings = blocks.filter(block => block.type === "heading").map(block => ({ id: block.id, text: stripInlineMarkdown(block.content) }));
@@ -79,5 +124,5 @@ export function DocumentView({ target, onOpen, report }: { target: LinkTarget; o
 
   const content = useMemo(() => <MarkdownViewer blocks={blocks} components={components} />, [blocks]);
   if (error) return <p className="library-note" role="alert">{error}</p>;
-  return <div ref={container} className="document-view" onClickCapture={follow}>{content}</div>;
+  return <div ref={container} className="document-view" onClickCapture={follow} onClick={pick} onKeyDown={onKeyDown}>{content}</div>;
 }

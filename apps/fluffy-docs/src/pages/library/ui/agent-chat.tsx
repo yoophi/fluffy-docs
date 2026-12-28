@@ -1,5 +1,5 @@
-import { ArrowUp, AtSign, ChevronDown, ChevronUp, X } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, AtSign, ChevronDown, ChevronUp, Pilcrow, X } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readMessage, threadRows, type Mention } from "@yoophi/workbench-agent-chat";
@@ -20,11 +20,21 @@ const Answer = memo(function Answer({ text, onLink }: { text: string; onLink: (h
   );
 }, (old, next) => old.text === next.text);
 
+function Attachment({ mention, remove }: { mention: Mention; remove?: () => void }) {
+  const block = mention.kind === "block", Icon = block ? Pilcrow : AtSign;
+  return (
+    <span className="agent-mention" title={block ? mention.title : decodeURIComponent(mention.id)}>
+      <Icon size={12} aria-hidden="true" /><span>{mention.title}</span>
+      {remove && <button type="button" aria-label={block ? "블록 첨부 빼기" : "문서 첨부 빼기"} onClick={remove}><X size={12} /></button>}
+    </span>
+  );
+}
+
 function UserMessage({ sent, pending }: { sent: string; pending?: boolean }) {
-  const { text, mentions: [mention] } = readMessage(sent, sessionNotePattern);
+  const { text, mentions } = readMessage(sent, sessionNotePattern);
   return (
     <p className="agent-message-user" data-pending={pending || undefined}>
-      {mention && <span className="agent-mention"><AtSign size={12} aria-hidden="true" />{mention.title}</span>}
+      {mentions.map(mention => <Attachment key={mention.id} mention={mention} />)}
       {text}
     </p>
   );
@@ -32,16 +42,18 @@ function UserMessage({ sent, pending }: { sent: string; pending?: boolean }) {
 
 /**
  * Floating over the document: a message box, with the conversation above it once it has started.
- * `reading` is the document on screen; it is attached to the next message.
+ * `reading` is the document on screen, `blocks` what is selected in it; they are attached to the next message.
  */
-export function AgentChat({ agent, reading, onLink }: { agent: Agent; reading: Mention | null; onLink: (href: string) => void }) {
+export function AgentChat({ agent, reading, blocks, removeBlock, takeBlocks, input, onLink }: {
+  agent: Agent; reading: Mention | null; blocks: Mention[]; removeBlock: (index: number) => void; takeBlocks: () => () => void;
+  input: RefObject<HTMLTextAreaElement | null>; onLink: (href: string) => void;
+}) {
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState(true);
   // Removing the attachment lasts until another document is opened.
   const [detached, setDetached] = useState<string | null>(null);
   const mention = reading && reading.id !== detached ? reading : null;
   const thread = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
   // The webview has no `field-sizing: content`, so the box grows with its text here, up to the CSS max-height.
   useLayoutEffect(() => {
     const box = input.current;
@@ -62,7 +74,10 @@ export function AgentChat({ agent, reading, onLink }: { agent: Agent; reading: M
     if (!text) return;
     setDraft("");
     setOpen(true);
-    if (!(await agent.submit(text, mention ? [mention] : []))) setDraft(current => current || text);
+    const restoreBlocks = takeBlocks();
+    if (await agent.submit(text, mention ? [mention, ...blocks] : blocks)) return;
+    setDraft(current => current || text);
+    restoreBlocks();
   }
 
   return (
@@ -96,11 +111,11 @@ export function AgentChat({ agent, reading, onLink }: { agent: Agent; reading: M
           </button>
         )}
         <div className="agent-input-field">
-          {mention && (
-            <span className="agent-mention" title={decodeURIComponent(mention.id)}>
-              <AtSign size={12} aria-hidden="true" /><span>{mention.title}</span>
-              <button type="button" aria-label="문서 첨부 빼기" onClick={() => setDetached(mention.id)}><X size={12} /></button>
-            </span>
+          {(mention || blocks.length > 0) && (
+            <div className="agent-attachments">
+              {mention && <Attachment mention={mention} remove={() => setDetached(mention.id)} />}
+              {blocks.map((block, index) => <Attachment key={block.id} mention={block} remove={() => removeBlock(index)} />)}
+            </div>
           )}
           <textarea ref={input} rows={1} value={draft} aria-label="에이전트에게 보낼 메시지" disabled={!agent.agent}
           placeholder={agent.agent ? "문서에 대해 묻거나 고쳐 달라고 해보세요" : agent.loading ? "에이전트 연결 중…" : "에이전트를 쓸 수 없습니다"}

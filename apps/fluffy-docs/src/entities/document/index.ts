@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type { MarkdownBlock } from "@yoophi/markdown-annotation-core";
+export { select } from "./model/blocks";
+
 export type DocumentFile = { path: string; text: string; version: string };
 export type LinkTarget = { path: string; heading: string | null };
 

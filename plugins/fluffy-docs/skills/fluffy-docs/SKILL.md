@@ -11,6 +11,8 @@ fluffy-docs shows the Markdown files of the directories the user registered. The
 
 Call `get_context`. It returns the registered `directories`, the `activeDirectory` and the `openDocument`. "This document" means `openDocument`; "here" means `activeDirectory`. All paths are absolute. Only files ending in `.md` or `.markdown` inside a registered directory can be read or changed.
 
+A message from the app may start with lines like `@block#<path>:<first line>-<last line> "<text>"`. These are the blocks the user selected in that document; the path is URL-encoded and relative to the directory. "This" or "here" means these blocks. Change only them unless the user asks for more. The text is a JSON string holding the Markdown source. If the lines have moved, find the block by its text.
+
 To find documents, list and search the directories with your own read-only tools. Skip names starting with a dot and `node_modules`; the app does not show them.
 
 ## Change documents
