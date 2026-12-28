@@ -1,6 +1,6 @@
 import { IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
-import { Columns3, Eye, EyeOff, List } from "lucide-react";
+import { Columns3, Eye, EyeOff, List, MoveHorizontal, TableOfContents } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DocumentView, followLink, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
@@ -10,6 +10,7 @@ import { blockMention, documentMention, useDirectoryAgent } from "../../../featu
 import { ColumnView, ListView, useBrowser, type EntryTools } from "../../../features/browse";
 import { useFileActions } from "../../../features/manage-files";
 import { ChangesDialog, useChanges } from "../../../features/review-changes";
+import type { Reading } from "../model";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
 import { AgentModels } from "./agent-models";
@@ -19,9 +20,9 @@ import "./agent.css";
 const noBlocks: MarkdownBlock[] = [];
 
 /** One registered directory: its files and the document being read. It stays mounted while another one is shown. */
-export function LibraryPane({ root, active, visit, message, report, openSettings, models }: {
+export function LibraryPane({ root, active, visit, message, report, reading, openSettings, models }: {
   root: Root; active: boolean; visit: { from?: string; to: string } | null;
-  message: string; report: (message: string) => void;
+  message: string; report: (message: string) => void; reading: Reading;
   openSettings: () => void; models: HTMLElement | null;
 }) {
   const browser = useBrowser(root.path);
@@ -119,10 +120,16 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
             {browser.document
               ? <>
                   <DocumentTabs browser={browser} report={report} />
-                  <header className="library-bar"><h2 title={browser.document}>{browser.document.slice(root.path.length + 1)}</h2></header>
+                  <header className="library-bar">
+                    <h2 title={browser.document}>{browser.document.slice(root.path.length + 1)}</h2>
+                    <Toolbar aria-label="문서 보기 방식">
+                      <IconButton aria-label="전체 너비로 보기" title="전체 너비로 보기" aria-pressed={reading.wide} onClick={() => reading.toggle("wide")}><MoveHorizontal size={16} /></IconButton>
+                      <IconButton aria-label="목차 보기" title="목차 보기" aria-pressed={reading.toc} onClick={() => reading.toggle("toc")}><TableOfContents size={16} /></IconButton>
+                    </Toolbar>
+                  </header>
                   {browser.tabs.paths.map(path => (
                     <div key={path} className="library-tab" role="tabpanel" aria-label={nameOf(path)} hidden={path !== browser.document}>
-                      <DocumentView path={path} target={jump} selected={picked.path === path ? picked.blocks : noBlocks}
+                      <DocumentView path={path} target={jump} wide={reading.wide} toc={reading.toc} selected={picked.path === path ? picked.blocks : noBlocks}
                         onSelect={next => setBlocks(next, path)} onAsk={() => input.current?.focus()} onOpen={open} report={report} />
                     </div>
                   ))}

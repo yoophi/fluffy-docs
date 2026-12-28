@@ -1,5 +1,16 @@
-.document-view { height: 100%; padding: 20px 28px 96px; overflow: auto; background: var(--card); }
+.document-view { display: flex; height: 100%; background: var(--card); }
+.document-text { flex: 1; min-width: 0; padding: 20px 28px 96px; overflow: auto; }
+.document-toc { flex: none; width: 220px; padding: 14px 8px 96px; overflow: auto; border-inline-start: 1px solid var(--border); font-size: 12px; }
+.document-toc .markdown-toc { font-size: inherit; }
+.document-toc p { padding: 0 8px; color: var(--muted-foreground); }
 .document-view .markdown-viewer { max-width: 780px; margin-inline: auto; }
+/* Too narrow for both side by side: the contents go above the text. */
+@container (max-width: 520px) {
+  .document-view { flex-direction: column-reverse; }
+  .document-text { min-height: 0; }
+  .document-toc { width: auto; max-height: 35%; padding-block: 8px; border-inline-start: 0; border-block-end: 1px solid var(--border); }
+}
+.document-view[data-wide] .markdown-viewer { max-width: none; }
 .document-view a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .document-view img { display: inline-block; max-width: 100%; height: auto; }
 

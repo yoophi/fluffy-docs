@@ -1,7 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { parseMarkdownToBlocks, stripInlineMarkdown, type MarkdownBlock } from "@yoophi/markdown-annotation-core";
-import { MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@yoophi/markdown-annotation-react";
+import { extractTocEntries, parseMarkdownToBlocks, stripInlineMarkdown, type MarkdownBlock } from "@yoophi/markdown-annotation-core";
+import { MarkdownToc, MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@yoophi/markdown-annotation-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { followLink, readDocument, type DocumentFile, type LinkTarget } from "..";
 import { keepSelected, select } from "../model/blocks";
@@ -25,8 +25,8 @@ function localPath(document: string, src: string) {
  * A document, kept up to date with its file. `target` is the last link that was followed; it may lead to a heading here.
  * `onOpen` receives the documents its links lead to. `onAsk` is called when the user picked a block to write about.
  */
-export function DocumentView({ path, target, selected, onSelect, onAsk, onOpen, report }: {
-  path: string; target: LinkTarget | null; selected: MarkdownBlock[]; onSelect: (blocks: MarkdownBlock[]) => void; onAsk: () => void;
+export function DocumentView({ path, target, wide, toc, selected, onSelect, onAsk, onOpen, report }: {
+  path: string; target: LinkTarget | null; wide: boolean; toc: boolean; selected: MarkdownBlock[]; onSelect: (blocks: MarkdownBlock[]) => void; onAsk: () => void;
   onOpen: (target: LinkTarget) => void; report: (message: string) => void;
 }) {
   const [file, setFile] = useState<DocumentFile | null>(null);
@@ -120,6 +120,16 @@ export function DocumentView({ path, target, selected, onSelect, onAsk, onOpen, 
   }
 
   const content = useMemo(() => <MarkdownViewer blocks={blocks} components={components} />, [blocks]);
+  const entries = useMemo(() => extractTocEntries(blocks), [blocks]);
   if (error) return <p className="library-note" role="alert">{error}</p>;
-  return <div ref={container} className="document-view" onClickCapture={follow} onClick={pick} onKeyDown={onKeyDown}>{content}</div>;
+  return (
+    <div className="document-view" data-wide={wide || undefined}>
+      <div ref={container} className="document-text" onClickCapture={follow} onClick={pick} onKeyDown={onKeyDown}>{content}</div>
+      {toc && file && (
+        <aside className="document-toc" aria-label="목차">
+          {entries.length ? <MarkdownToc entries={entries} onEntrySelect={entry => scrollToBlock(container.current, entry.blockId)} /> : <p>소제목이 없습니다.</p>}
+        </aside>
+      )}
+    </div>
+  );
 }

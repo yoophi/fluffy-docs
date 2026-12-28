@@ -36,3 +36,23 @@ export function useRoots(report: (error: unknown) => void) {
 }
 
 export type RootsModel = ReturnType<typeof useRoots>;
+
+const readingKey = "fluffy-docs.reading";
+
+function storedReading() {
+  try {
+    const { wide, toc } = JSON.parse(localStorage.getItem(readingKey) ?? "{}");
+    return { wide: wide === true, toc: toc === true };
+  } catch {
+    return { wide: false, toc: false };
+  }
+}
+
+/** How documents are shown, the same in every directory. */
+export function useReading() {
+  const [reading, setReading] = useState(storedReading);
+  useEffect(() => localStorage.setItem(readingKey, JSON.stringify(reading)), [reading]);
+  return { ...reading, toggle: (name: "wide" | "toc") => setReading(current => ({ ...current, [name]: !current[name] })) };
+}
+
+export type Reading = ReturnType<typeof useReading>;
