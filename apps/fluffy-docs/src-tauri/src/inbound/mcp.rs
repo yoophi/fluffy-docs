@@ -28,13 +28,18 @@ const DEFAULT_ADDR: &str = if cfg!(dev) {
     "127.0.0.1:7443"
 };
 
-/// The address the MCP server actually listens on, once it has started.
-static BOUND: OnceLock<SocketAddr> = OnceLock::new();
+/// The address the MCP server listens on, or why it does not.
+static BOUND: OnceLock<Result<SocketAddr, String>> = OnceLock::new();
 
-/// The URL an agent session uses to reach this app's MCP server.
+/// The URL an agent session uses to reach this app's MCP server. Without the server no session
+/// starts: the user could neither see nor undo what the agent does.
 #[tauri::command]
-pub fn mcp_url() -> Option<String> {
-    BOUND.get().map(|address| format!("http://{address}/mcp"))
+pub fn mcp_url() -> Result<String, String> {
+    let address = BOUND
+        .get()
+        .ok_or("문서 도구를 아직 열지 못했습니다.")?
+        .clone()?;
+    Ok(format!("http://{address}/mcp"))
 }
 
 /// What the user is looking at.
@@ -313,16 +318,15 @@ impl FluffyDocsServer {
     }
 }
 
-pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let address: SocketAddr = std::env::var("FLUFFY_DOCS_MCP_ADDR")
-        .unwrap_or_else(|_| DEFAULT_ADDR.into())
-        .parse()?;
-    if !address.ip().is_loopback() {
-        return Err("The MCP address must use a loopback IP address.".into());
-    }
-    let listener = TcpListener::bind(address)?;
-    listener.set_nonblocking(true)?;
-    let _ = BOUND.set(listener.local_addr()?);
+pub fn start(app: &AppHandle) -> Result<(), String> {
+    let address = std::env::var("FLUFFY_DOCS_MCP_ADDR").unwrap_or_else(|_| DEFAULT_ADDR.into());
+    let listener = listen(&address);
+    let bound = match &listener {
+        Ok(listener) => listener.local_addr().map_err(|error| error.to_string()),
+        Err(error) => Err(error.clone()),
+    };
+    let _ = BOUND.set(bound.clone());
+    let (listener, address) = (listener?, bound?);
 
     let app = app.clone();
     let config = StreamableHttpServerConfig::default()
@@ -348,4 +352,32 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     Ok(())
+}
+
+fn listen(address: &str) -> Result<TcpListener, String> {
+    let parsed: SocketAddr = address
+        .parse()
+        .map_err(|_| format!("MCP 주소가 올바르지 않습니다: {address}"))?;
+    if !parsed.ip().is_loopback() {
+        return Err(format!("MCP 주소는 루프백 주소여야 합니다: {address}"));
+    }
+    let listener = TcpListener::bind(parsed)
+        .and_then(|listener| listener.set_nonblocking(true).map(|_| listener));
+    listener.map_err(|error| {
+        format!("agent가 쓸 문서 도구를 열지 못했습니다. {address}을 쓰는 다른 프로그램을 끄고 앱을 다시 켜세요. ({error})")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_that_cannot_be_served_is_explained() {
+        let taken = listen("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let holder = TcpListener::bind(taken).unwrap();
+        let error = listen(&holder.local_addr().unwrap().to_string()).unwrap_err();
+        assert!(error.contains(&taken.port().to_string()), "{error}");
+        assert!(listen("0.0.0.0:0").is_err());
+    }
 }
