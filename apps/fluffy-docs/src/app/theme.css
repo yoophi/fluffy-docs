@@ -1,0 +1,34 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@yoophi/app-kit-tokens/tokens.css";
+@import "@yoophi/app-kit-react/desktop.css";
+@import "@yoophi/app-kit-react/panels.css";
+@import "@yoophi/markdown-annotation-react/styles.css";
+@source "../../../../vendor/agentic-workspace/packages/markdown-annotation-react/src";
+
+/* The annotator's viewer is styled with these Tailwind colours. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-popover: var(--card);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { font-family: "Geist Variable", sans-serif; }
+  body { background: var(--background); color: var(--foreground); }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

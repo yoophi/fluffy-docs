@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "vendor/agentic-workspace/packages/markdown-annotation-core"
+  - "vendor/agentic-workspace/packages/markdown-annotation-react"
+  - "vendor/agentic-workspace/packages/workbench-client"
+  - "vendor/agentic-workspace/packages/workbench-agent-client"
+  - "vendor/agentic-workspace/packages/workbench-agent-chat"

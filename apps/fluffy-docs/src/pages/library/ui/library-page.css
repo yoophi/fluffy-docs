@@ -1,0 +1,4 @@
+.library { display: flex; flex-direction: column; height: 100dvh; font-size: 13px; }
+.library-panels { flex: 1; min-height: 0; }
+.library-sidebar, .library-files, .library-document { height: 100%; min-width: 0; overflow: auto; }
+.library-sidebar { background: var(--muted); }

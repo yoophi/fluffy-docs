@@ -1,0 +1,12 @@
+{
+  "name": "fluffy-docs-workspace",
+  "private": true,
+  "packageManager": "pnpm@9.10.0",
+  "scripts": {
+    "dev": "pnpm --filter @yoophi/fluffy-docs tauri:dev",
+    "build": "pnpm --filter @yoophi/fluffy-docs build",
+    "release:mac": "pnpm --filter @yoophi/fluffy-docs exec tauri build --runner cargo-gc --bundles app",
+    "check-types": "pnpm --filter @yoophi/fluffy-docs check-types",
+    "test": "pnpm --filter @yoophi/fluffy-docs test && cargo gc test --locked --workspace"
+  }
+}
