@@ -1,18 +1,43 @@
-import { StatusBar } from "@yoophi/app-kit-react";
+import { Button, StatusBar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
+import { FolderPlus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useRoots } from "../model";
+import { SettingsDialog } from "./settings-dialog";
+import { Sidebar } from "./sidebar";
 import "./library-page.css";
 
 export function LibraryPage() {
+  const [message, setMessage] = useState("");
+  const [settings, setSettings] = useState(false);
+  const model = useRoots(error => setMessage(String(error)));
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.metaKey || event.key !== ",") return;
+      event.preventDefault();
+      setSettings(true);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <main className="library">
       <ResizablePanelGroup orientation="horizontal" className="library-panels">
-        <ResizablePanel defaultSize="200px" minSize="140px" maxSize="360px"><nav className="library-sidebar" aria-label="디렉터리" /></ResizablePanel>
+        <ResizablePanel defaultSize="200px" minSize="140px" maxSize="360px"><Sidebar model={model} openSettings={() => setSettings(true)} /></ResizablePanel>
         <ResizableHandle />
-        <ResizablePanel defaultSize="38%" minSize="220px"><section className="library-files" aria-label="파일" /></ResizablePanel>
-        <ResizableHandle />
-        <ResizablePanel minSize="260px"><section className="library-document" aria-label="문서" /></ResizablePanel>
+        <ResizablePanel minSize="480px">
+          {model.roots && !model.active && (
+            <div className="library-empty">
+              <p>{model.roots.length ? "등록한 디렉터리를 찾을 수 없습니다." : "마크다운이 있는 디렉터리를 등록하세요."}</p>
+              <Button type="button" onClick={() => void model.add()}><FolderPlus size={16} /> 디렉터리 추가</Button>
+            </div>
+          )}
+        </ResizablePanel>
       </ResizablePanelGroup>
-      <StatusBar />
+      <StatusBar center={message} />
+      <SettingsDialog open={settings} close={() => setSettings(false)} model={model} />
     </main>
   );
 }
