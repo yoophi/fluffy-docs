@@ -63,7 +63,7 @@ pub fn list(roots: &Roots, dir: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct Document {
     pub path: String,
     pub text: String,
@@ -99,7 +99,7 @@ pub fn read(roots: &Roots, path: &Path) -> Result<Document, String> {
     })
 }
 
-fn version_of(bytes: &[u8]) -> String {
+pub fn version_of(bytes: &[u8]) -> String {
     use sha2::Digest;
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
@@ -110,23 +110,38 @@ pub struct LinkTarget {
     pub heading: Option<String>,
 }
 
+/// The documents of a directory, gathered once however many links are looked up.
+type Files = std::cell::OnceCell<Vec<PathBuf>>;
+
 /// Where a link written in the document `from` leads, or `None` when nothing in its directory matches.
 pub fn resolve_link(roots: &Roots, from: &Path, href: &str) -> Result<Option<LinkTarget>, String> {
     let from = roots.resolve(from)?;
     let (path, heading) = parse_link(href);
-    let found = match find(roots, &from, &path) {
-        Some(found) => Some((found, heading)),
-        None => split_wikilink_heading(&path)
-            .and_then(|(note, heading)| Some((find(roots, &from, &note)?, Some(heading)))),
+    Ok(locate(roots, &from, &path, heading, &Files::new()))
+}
+
+fn locate(
+    roots: &Roots,
+    from: &Path,
+    path: &str,
+    heading: Option<String>,
+    files: &Files,
+) -> Option<LinkTarget> {
+    let (path, heading) = match find(roots, from, path, files) {
+        Some(found) => (found, heading),
+        None => {
+            let (note, heading) = split_wikilink_heading(path)?;
+            (find(roots, from, &note, files)?, Some(heading))
+        }
     };
-    Ok(found.map(|(path, heading)| LinkTarget {
+    Some(LinkTarget {
         path: path.to_string_lossy().into_owned(),
         heading,
-    }))
+    })
 }
 
 /// First the path as written, then the nearest document whose path ends with it.
-fn find(roots: &Roots, from: &Path, link: &str) -> Option<PathBuf> {
+fn find(roots: &Roots, from: &Path, link: &str, files: &Files) -> Option<PathBuf> {
     let folder = from.parent()?;
     if let Ok(path) = roots.resolve(&folder.join(link)) {
         if path.is_dir() || (path.is_file() && is_markdown(&path)) {
@@ -145,13 +160,9 @@ fn find(roots: &Roots, from: &Path, link: &str) -> Option<PathBuf> {
         name.push_str(".md");
     }
     let root = roots.root_of(from)?;
-    walkdir::WalkDir::new(&root)
-        .min_depth(1)
-        .into_iter()
-        .filter_entry(|item| !is_excluded(&item.file_name().to_string_lossy()))
-        .flatten()
-        .filter(|item| item.file_type().is_file())
-        .map(|item| item.into_path())
+    files
+        .get_or_init(|| documents_in(&root))
+        .iter()
         .filter(|path| {
             let mut parts = path.iter().rev();
             wanted.iter().rev().all(|name| {
@@ -160,7 +171,75 @@ fn find(roots: &Roots, from: &Path, link: &str) -> Option<PathBuf> {
                     .is_some_and(|part| comparable(&part.to_string_lossy()) == *name)
             })
         })
-        .min_by_key(|path| (distance(folder, path), path.clone()))
+        .min_by_key(|path| (distance(folder, path), *path))
+        .cloned()
+}
+
+fn documents_in(root: &Path) -> Vec<PathBuf> {
+    walkdir::WalkDir::new(root)
+        .min_depth(1)
+        .into_iter()
+        .filter_entry(|item| !is_excluded(&item.file_name().to_string_lossy()))
+        .flatten()
+        .filter(|item| item.file_type().is_file() && is_markdown(item.path()))
+        .map(|item| item.into_path())
+        .collect()
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Link {
+    /// As written, without the display text of a wikilink.
+    pub link: String,
+    /// The document or folder it leads to, or `None` when it is broken.
+    pub path: Option<String>,
+    pub heading: Option<String>,
+}
+
+/// The links of a document to other documents. Web links, images and links within it are left out.
+pub fn links(roots: &Roots, from: &Path, text: &str) -> Vec<Link> {
+    use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+    let files = Files::new();
+    let mut links = Vec::new();
+    for event in Parser::new_ext(text, Options::all()) {
+        let Event::Start(Tag::Link {
+            link_type,
+            dest_url,
+            ..
+        }) = event
+        else {
+            continue;
+        };
+        let wiki = matches!(link_type, LinkType::WikiLink { .. });
+        let (link, path, heading) = if wiki {
+            let note = dest_url.trim();
+            let path = if is_markdown(Path::new(note)) {
+                note.into()
+            } else {
+                format!("{note}.md")
+            };
+            (format!("[[{note}]]"), path, None)
+        } else {
+            let (path, heading) = parse_link(&dest_url);
+            (dest_url.to_string(), path, heading)
+        };
+        let elsewhere = !wiki
+            && link
+                .split(['/', '#'])
+                .next()
+                .is_some_and(|start| start.contains(':'));
+        if elsewhere || path.is_empty() || link_type == LinkType::Email {
+            continue;
+        }
+        let target = locate(roots, from, &path, heading, &files);
+        let (path, heading) =
+            target.map_or((None, None), |target| (Some(target.path), target.heading));
+        links.push(Link {
+            link,
+            path,
+            heading,
+        });
+    }
+    links
 }
 
 /// Finder stores decomposed Hangul while people type it composed.
@@ -172,6 +251,93 @@ fn comparable(name: &str) -> String {
 fn distance(folder: &Path, path: &Path) -> usize {
     let shared = folder.iter().zip(path).take_while(|(a, b)| a == b).count();
     folder.iter().count() + path.iter().count() - 2 * shared
+}
+
+/// Writes a whole document. Without `expected`, the version that was read, it must not exist yet.
+pub fn write(
+    roots: &Roots,
+    path: &Path,
+    text: &str,
+    expected: Option<&str>,
+) -> Result<Document, String> {
+    if text.len() as u64 > MAX_BYTES {
+        return Err("4MB보다 큰 문서는 쓰지 않습니다.".into());
+    }
+    let path = match expected {
+        Some(version) => {
+            let current = read(roots, path)?;
+            check_version(&current, version)?;
+            PathBuf::from(current.path)
+        }
+        None => {
+            ensure_parent(roots, path)?;
+            let path = markdown_path(roots, path)?;
+            valid_name(&path.file_name().unwrap_or_default().to_string_lossy())?;
+            path
+        }
+    };
+    if expected.is_some() {
+        infrastructure::write_bytes(&path, text.as_bytes())?;
+    } else {
+        infrastructure::create(&path, text.as_bytes())?;
+    }
+    Ok(Document {
+        path: path.to_string_lossy().into_owned(),
+        text: text.to_owned(),
+        version: version_of(text.as_bytes()),
+    })
+}
+
+/// Replaces the one place where `old` occurs.
+pub fn edit(
+    roots: &Roots,
+    path: &Path,
+    old: &str,
+    new: &str,
+    expected: &str,
+) -> Result<Document, String> {
+    let current = read(roots, path)?;
+    check_version(&current, expected)?;
+    match current.text.matches(old).count() {
+        _ if old.is_empty() => Err("바꿀 부분이 비어 있습니다.".into()),
+        0 => Err("바꿀 부분을 찾지 못했습니다.".into()),
+        1 => write(
+            roots,
+            path,
+            &current.text.replacen(old, new, 1),
+            Some(expected),
+        ),
+        count => Err(format!(
+            "바꿀 부분이 {count}곳에 있습니다. 앞뒤 내용을 더 넣어 한 곳만 가리키세요."
+        )),
+    }
+}
+
+pub fn check_version(current: &Document, expected: &str) -> Result<(), String> {
+    if current.version != expected {
+        return Err("문서가 그 사이 바뀌었습니다. 다시 읽고 고치세요.".into());
+    }
+    Ok(())
+}
+
+/// Makes the missing folders above `path`, which must stay inside a registered directory.
+pub fn ensure_parent(roots: &Roots, path: &Path) -> Result<(), String> {
+    let parent = path.parent().ok_or("경로가 올바르지 않습니다.")?;
+    let existing = parent
+        .ancestors()
+        .find(|folder| folder.is_dir())
+        .ok_or("경로가 올바르지 않습니다.")?;
+    let base = roots.resolve(existing)?;
+    let missing = parent
+        .strip_prefix(existing)
+        .map_err(|error| error.to_string())?;
+    for part in missing.components() {
+        match part {
+            Component::Normal(name) => valid_name(&name.to_string_lossy())?,
+            _ => return Err("경로가 올바르지 않습니다.".into()),
+        }
+    }
+    fs::create_dir_all(base.join(missing)).map_err(|error| error.to_string())
 }
 
 /// The path of an entry itself: a link stands for the link, not for the file it leads to.
@@ -252,7 +418,7 @@ pub fn trash(roots: &Roots, path: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs;
 
@@ -307,7 +473,7 @@ mod tests {
         assert_eq!(names(&roots, &root), ["a.md", "in.md"]);
     }
 
-    fn write(path: PathBuf, text: impl AsRef<[u8]>) -> PathBuf {
+    fn write_file(path: PathBuf, text: impl AsRef<[u8]>) -> PathBuf {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
         path
@@ -321,9 +487,9 @@ mod tests {
     #[test]
     fn a_relative_link_wins_over_a_file_with_the_same_name() {
         let (_tmp, root, roots) = library();
-        let from = write(root.join("x/a.md"), "");
-        write(root.join("x/b.md"), "");
-        let target = write(root.join("y/b.md"), "");
+        let from = write_file(root.join("x/a.md"), "");
+        write_file(root.join("x/b.md"), "");
+        let target = write_file(root.join("y/b.md"), "");
         assert_eq!(
             follow(&roots, &from, "../y/b.md#h"),
             Some((target, Some("h".into())))
@@ -333,10 +499,10 @@ mod tests {
     #[test]
     fn a_wikilink_finds_the_nearest_document_by_name() {
         let (_tmp, root, roots) = library();
-        let from = write(root.join("x/a.md"), "");
-        let far = write(root.join("y/z/b.md"), "");
-        let near = write(root.join("x/sub/B.md"), "");
-        write(root.join("node_modules/c.md"), "");
+        let from = write_file(root.join("x/a.md"), "");
+        let far = write_file(root.join("y/z/b.md"), "");
+        let near = write_file(root.join("x/sub/B.md"), "");
+        write_file(root.join("node_modules/c.md"), "");
         assert_eq!(follow(&roots, &from, "./b.md"), Some((near, None)));
         assert_eq!(follow(&roots, &from, "./z%2Fb.md"), Some((far, None)));
         assert_eq!(follow(&roots, &from, "./c.md"), None);
@@ -345,9 +511,9 @@ mod tests {
     #[test]
     fn a_wikilink_may_name_a_heading_and_a_file_name_may_hold_a_hash() {
         let (_tmp, root, roots) = library();
-        let from = write(root.join("a.md"), "");
-        let plain = write(root.join("b.md"), "");
-        let sharp = write(root.join("C# 노트.md"), "");
+        let from = write_file(root.join("a.md"), "");
+        let plain = write_file(root.join("b.md"), "");
+        let sharp = write_file(root.join("C# 노트.md"), "");
         assert_eq!(
             follow(&roots, &from, "./b%23%EC%A0%9C%EB%AA%A9.md"),
             Some((plain, Some("제목".into())))
@@ -361,11 +527,11 @@ mod tests {
     #[test]
     fn a_composed_link_finds_a_decomposed_file_name() {
         let (_tmp, root, roots) = library();
-        let from = write(root.join("x/a.md"), "");
+        let from = write_file(root.join("x/a.md"), "");
         let decomposed: String =
             unicode_normalization::UnicodeNormalization::nfd("한글.md").collect();
         assert_ne!(decomposed, "한글.md");
-        let target = write(root.join("y").join(&decomposed), "");
+        let target = write_file(root.join("y").join(&decomposed), "");
         assert_eq!(
             follow(&roots, &from, "./%ED%95%9C%EA%B8%80.md"),
             Some((target.clone(), None))
@@ -376,8 +542,8 @@ mod tests {
     #[test]
     fn links_never_leave_registered_directories() {
         let (tmp, root, roots) = library();
-        let from = write(root.join("a.md"), "");
-        write(tmp.path().join("out.md"), "");
+        let from = write_file(root.join("a.md"), "");
+        write_file(tmp.path().join("out.md"), "");
         for href in ["../out.md", "../../etc/hosts", "/etc/hosts", "image.png"] {
             assert_eq!(follow(&roots, &from, href), None, "{href}");
         }
@@ -386,16 +552,16 @@ mod tests {
     #[test]
     fn large_or_binary_files_are_refused() {
         let (_tmp, root, roots) = library();
-        let good = write(root.join("a.md"), "# 제목");
+        let good = write_file(root.join("a.md"), "# 제목");
         let first = read(&roots, &good).unwrap();
         assert_eq!(first.text, "# 제목");
         fs::write(&good, "# 다른 제목").unwrap();
         assert_ne!(read(&roots, &good).unwrap().version, first.version);
-        let binary = write(root.join("b.md"), [0xff, 0xfe, 0x00]);
+        let binary = write_file(root.join("b.md"), [0xff, 0xfe, 0x00]);
         assert!(read(&roots, &binary).unwrap_err().contains("UTF-8"));
-        let large = write(root.join("c.md"), vec![b'a'; MAX_BYTES as usize + 1]);
+        let large = write_file(root.join("c.md"), vec![b'a'; MAX_BYTES as usize + 1]);
         assert!(read(&roots, &large).unwrap_err().contains("4MB"));
-        let other = write(root.join("d.txt"), "");
+        let other = write_file(root.join("d.txt"), "");
         assert!(read(&roots, &other).is_err());
     }
 
@@ -409,9 +575,9 @@ mod tests {
     #[test]
     fn renaming_never_replaces_another_file() {
         let (_tmp, root, roots) = library();
-        let a = write(root.join("a.md"), "a");
-        let b = write(root.join("sub/b.md"), "b");
-        write(root.join("b.md"), "other");
+        let a = write_file(root.join("a.md"), "a");
+        let b = write_file(root.join("sub/b.md"), "b");
+        write_file(root.join("b.md"), "other");
         assert!(rename(&roots, &a, "b.md")
             .unwrap_err()
             .contains("이미 있습니다"));
@@ -431,7 +597,7 @@ mod tests {
     #[test]
     fn only_the_letter_case_can_change() {
         let (_tmp, root, roots) = library();
-        let note = write(root.join("Note.md"), "");
+        let note = write_file(root.join("Note.md"), "");
         rename(&roots, &note, "note.md").unwrap();
         assert_eq!(names(&roots, &root), ["note.md"]);
     }
@@ -439,7 +605,7 @@ mod tests {
     #[test]
     fn a_hard_link_is_another_file() {
         let (_tmp, root, roots) = library();
-        let a = write(root.join("a.md"), "");
+        let a = write_file(root.join("a.md"), "");
         fs::hard_link(&a, root.join("b.md")).unwrap();
         assert!(rename(&roots, &a, "b.md")
             .unwrap_err()
@@ -449,7 +615,7 @@ mod tests {
     #[test]
     fn a_document_keeps_its_markdown_extension() {
         let (_tmp, root, roots) = library();
-        let a = write(root.join("a.md"), "");
+        let a = write_file(root.join("a.md"), "");
         let b = rename(&roots, &a, "b").unwrap();
         assert_eq!(b, root.join("b.md"));
         assert_eq!(rename(&roots, &b, "c.txt").unwrap(), root.join("c.txt.md"));
@@ -466,7 +632,7 @@ mod tests {
     #[test]
     fn a_folder_cannot_move_into_itself() {
         let (_tmp, root, roots) = library();
-        let inner = write(root.join("x/y/a.md"), "")
+        let inner = write_file(root.join("x/y/a.md"), "")
             .parent()
             .unwrap()
             .to_owned();
@@ -496,9 +662,85 @@ mod tests {
     #[test]
     fn a_link_is_renamed_instead_of_its_target() {
         let (_tmp, root, roots) = library();
-        let target = write(root.join("a.md"), "");
+        let target = write_file(root.join("a.md"), "");
         std::os::unix::fs::symlink(&target, root.join("link.md")).unwrap();
         rename(&roots, &root.join("link.md"), "other.md").unwrap();
         assert_eq!(names(&roots, &root), ["a.md", "other.md"]);
+    }
+
+    #[test]
+    fn a_stale_version_is_refused() {
+        let (_tmp, root, roots) = library();
+        let a = write_file(root.join("a.md"), "one");
+        let first = read(&roots, &a).unwrap().version;
+        let second = write(&roots, &a, "two", Some(&first)).unwrap();
+        assert_eq!(
+            (second.text.as_str(), &read(&roots, &a).unwrap().version),
+            ("two", &second.version)
+        );
+        assert!(write(&roots, &a, "three", Some(&first)).is_err());
+        assert!(edit(&roots, &a, "two", "three", &first).is_err());
+        assert_eq!(fs::read_to_string(&a).unwrap(), "two");
+        assert!(write(&roots, &root.join("gone.md"), "x", Some(&first)).is_err());
+    }
+
+    #[test]
+    fn an_ambiguous_edit_is_refused() {
+        let (_tmp, root, roots) = library();
+        let a = write_file(root.join("a.md"), "x y x");
+        let version = read(&roots, &a).unwrap().version;
+        for old in ["x", "z", ""] {
+            assert!(edit(&roots, &a, old, "w", &version).is_err(), "{old}");
+        }
+        assert_eq!(edit(&roots, &a, "y x", "w", &version).unwrap().text, "x w");
+    }
+
+    #[test]
+    fn creating_over_an_existing_document_is_refused() {
+        let (_tmp, root, roots) = library();
+        let a = write_file(root.join("a.md"), "one");
+        assert!(write(&roots, &a, "two", None)
+            .unwrap_err()
+            .contains("이미 있습니다"));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_new_document_gets_its_folders_but_never_outside() {
+        let (tmp, root, roots) = library();
+        write(&roots, &root.join("x/y/a.md"), "one", None).unwrap();
+        assert!(root.join("x/y/a.md").is_file());
+        for path in [
+            "../out/a.md",
+            ".git/a.md",
+            "z/../../out/a.md",
+            "x/.hidden.md",
+            "a.txt",
+        ] {
+            assert!(write(&roots, &root.join(path), "", None).is_err(), "{path}");
+        }
+        assert!(!tmp.path().join("out").exists() && !root.join(".git").exists());
+    }
+
+    #[test]
+    fn links_of_a_document_are_listed_with_their_targets() {
+        let (_tmp, root, roots) = library();
+        write_file(root.join("sub/b.md"), "");
+        let text = "[a](sub/b.md#h) [[b]] [[b#제목|이름]] [[없음]] ![i](i.png) [w](https://e.com) [s](#h) `[[code]]`";
+        let a = write_file(root.join("a.md"), text);
+        let b = Some(root.join("sub/b.md").to_string_lossy().into_owned());
+        let links: Vec<_> = links(&roots, &a, text)
+            .into_iter()
+            .map(|l| (l.link, l.path, l.heading))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("sub/b.md#h".into(), b.clone(), Some("h".into())),
+                ("[[b]]".into(), b.clone(), None),
+                ("[[b#제목]]".into(), b, Some("제목".into())),
+                ("[[없음]]".to_owned(), None, None),
+            ]
+        );
     }
 }

@@ -5,7 +5,8 @@ mod domain;
 mod inbound;
 mod infrastructure;
 
-use application::roots::Roots;
+use application::{changes::Changes, roots::Roots};
+use inbound::mcp;
 use infrastructure::watcher::Watcher;
 use tauri::{Emitter, Manager};
 
@@ -21,6 +22,11 @@ fn main() {
                 let _ = handle.emit("files-changed", serde_json::json!({ "paths": paths }));
             })?);
             inbound::follow_roots(app.handle());
+            app.manage(Changes::load(app.path().app_data_dir()?.join("changes")));
+            app.manage(mcp::Screen::default());
+            if let Err(error) = mcp::start(app.handle()) {
+                eprintln!("Could not start fluffy-docs MCP server: {error}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -35,7 +41,13 @@ fn main() {
             inbound::move_entry,
             inbound::create_folder,
             inbound::trash_entry,
-            inbound::reveal_entry
+            inbound::reveal_entry,
+            inbound::list_changes,
+            inbound::change_sides,
+            inbound::revert_change,
+            inbound::accept_change,
+            mcp::mcp_url,
+            mcp::report_context
         ])
         .run(tauri::generate_context!())
         .expect("failed to run fluffy-docs");

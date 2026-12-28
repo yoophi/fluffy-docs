@@ -1,0 +1,12 @@
+{
+  "name": "fluffy-docs",
+  "interface": { "displayName": "fluffy-docs" },
+  "plugins": [
+    {
+      "name": "fluffy-docs",
+      "source": { "source": "local", "path": "./plugins/fluffy-docs" },
+      "category": "Developer Tools",
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" }
+    }
+  ]
+}

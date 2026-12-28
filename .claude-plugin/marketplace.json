@@ -1,0 +1,12 @@
+{
+  "name": "fluffy-docs",
+  "owner": { "name": "yoophi" },
+  "description": "fluffy-docs: browse and edit local Markdown documents",
+  "plugins": [
+    {
+      "name": "fluffy-docs",
+      "source": "./plugins/fluffy-docs",
+      "description": "Connect your agent to fluffy-docs"
+    }
+  ]
+}

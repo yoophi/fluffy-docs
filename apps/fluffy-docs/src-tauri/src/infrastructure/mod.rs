@@ -4,19 +4,57 @@ use std::{
     ffi::CString,
     fs, io,
     io::Write,
-    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, PermissionsExt},
+    },
     path::Path,
 };
 
 /// Replaces the file in one step, so a crash never leaves half a document.
+/// Its permissions, Finder tags and other attributes stay.
 pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = temporary(path, bytes)?;
+    if let Ok(data) = fs::metadata(path) {
+        let (source, target) = (c_path(path)?, c_path(tmp.path())?);
+        // SAFETY: both paths are NUL-terminated strings that outlive the call; no state is passed.
+        let copied = unsafe {
+            libc::copyfile(
+                source.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null_mut(),
+                libc::COPYFILE_ACL | libc::COPYFILE_XATTR,
+            )
+        };
+        if copied != 0 {
+            return Err(io::Error::last_os_error().to_string());
+        }
+        fs::set_permissions(tmp.path(), data.permissions()).map_err(|e| e.to_string())?;
+    }
+    tmp.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Like `write_bytes`, for a file that must not exist yet.
+pub fn create(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let result = temporary(path, bytes)?.persist_noclobber(path);
+    result.map_err(|e| describe(e.error, path)).map(|_| ())
+}
+
+fn temporary(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, String> {
     let parent = path.parent().ok_or("상위 폴더가 없습니다.")?;
-    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o666))
+        .tempfile_in(parent)
+        .map_err(|e| e.to_string())?;
     tmp.write_all(bytes)
         .and_then(|_| tmp.as_file().sync_all())
         .map_err(|e| e.to_string())?;
-    tmp.persist(path).map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(tmp)
+}
+
+fn c_path(path: &Path) -> Result<CString, String> {
+    CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())
 }
 
 /// What went wrong while making `path`, in the words of the app.
@@ -39,7 +77,6 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
 /// Renames without a moment in which another file could be replaced, unless `replace` is set.
 /// shortcut: stays on one disk, copy and delete when directories on several disks are common.
 pub fn rename(from: &Path, to: &Path, replace: bool) -> Result<(), String> {
-    let c_path = |path: &Path| CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string());
     let (source, target) = (c_path(from)?, c_path(to)?);
     let flags = if replace { 0 } else { libc::RENAME_EXCL };
     // SAFETY: both arguments are NUL-terminated strings that outlive the call.
@@ -54,4 +91,40 @@ pub fn trash(path: &Path) -> Result<(), String> {
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|error| error.localizedDescription().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_replaced_file_keeps_its_permissions_and_finder_tags() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("a.md");
+        fs::write(&path, "one").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o664)).unwrap();
+        let tag = |args: &[&str]| {
+            std::process::Command::new("xattr")
+                .args(args)
+                .arg(&path)
+                .output()
+                .unwrap()
+                .stdout
+        };
+        tag(&["-w", "com.yoophi.test", "tag"]);
+        write_bytes(&path, b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o664
+        );
+        assert_eq!(tag(&["-p", "com.yoophi.test"]), b"tag\n");
+
+        let new = tmp.path().join("b.md");
+        write_bytes(&new, b"").unwrap();
+        assert_eq!(
+            fs::metadata(&new).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
+    }
 }

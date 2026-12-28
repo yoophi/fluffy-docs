@@ -2,13 +2,13 @@ import { IconButton, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import { Columns3, List } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { DocumentView, type LinkTarget } from "../../../entities/document";
+import { DocumentView, reportContext, type LinkTarget } from "../../../entities/document";
 import type { Root } from "../../../entities/root";
 import { ColumnView, ListView, useBrowser } from "../../../features/browse";
 import { useFileActions } from "../../../features/manage-files";
 
 /** One registered directory: its files and the document being read. It stays mounted while another one is shown. */
-export function LibraryPane({ root, active, moved, report }: { root: Root; active: boolean; moved: { from: string; to: string } | null; report: (message: string) => void }) {
+export function LibraryPane({ root, active, visit, report }: { root: Root; active: boolean; visit: { from?: string; to: string } | null; report: (message: string) => void }) {
   const browser = useBrowser(root.path);
   const files = useFileActions(browser, report);
   const [jump, setJump] = useState<LinkTarget | null>(null);
@@ -22,12 +22,14 @@ export function LibraryPane({ root, active, moved, report }: { root: Root; activ
 
   // An entry dropped on a directory in the sidebar leaves one pane and arrives in another.
   useEffect(() => {
-    if (!moved) return;
+    if (!visit) return;
     void (async () => {
-      if (moved.from.startsWith(`${root.path}/`)) await browser.follow(moved.from, moved.to);
-      if (moved.to.startsWith(`${root.path}/`)) await browser.reveal(moved.to);
+      if (visit.from?.startsWith(`${root.path}/`)) await browser.follow(visit.from, visit.to);
+      if (visit.to.startsWith(`${root.path}/`)) await browser.reveal(visit.to);
     })();
-  }, [moved]);
+  }, [visit]);
+
+  useEffect(() => { if (active) void reportContext(root.path, browser.document); }, [active, browser.document]);
 
   useEffect(() => {
     if (!active) return;

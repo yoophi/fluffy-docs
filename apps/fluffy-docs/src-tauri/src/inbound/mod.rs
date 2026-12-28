@@ -1,12 +1,15 @@
+pub mod mcp;
+
 use crate::{
     application::{
+        changes::{Change, Changes, Reverted, Sides},
         documents::{self, Document, Entry, LinkTarget},
         roots::{Root, Roots},
     },
     infrastructure::watcher::Watcher,
 };
-use std::path::PathBuf;
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 /// Shows the registered directories: their images may load and their changes are reported.
@@ -92,14 +95,36 @@ pub fn open_external(url: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command(async)]
-pub fn rename_entry(roots: State<Roots>, path: PathBuf, name: String) -> Result<PathBuf, String> {
-    documents::rename(&roots, &path, &name)
+/// Keeps unreviewed changes on an entry that now lives at `to`.
+fn followed(app: &AppHandle, from: &Path, to: PathBuf) -> Result<PathBuf, String> {
+    let real = app.state::<Roots>().resolve(&to)?;
+    app.state::<Changes>().follow(from, &real)?;
+    let _ = app.emit("changes-changed", ());
+    Ok(to)
 }
 
 #[tauri::command(async)]
-pub fn move_entry(roots: State<Roots>, from: PathBuf, to: PathBuf) -> Result<PathBuf, String> {
-    documents::move_to(&roots, &from, &to)
+pub fn rename_entry(
+    app: AppHandle,
+    roots: State<Roots>,
+    path: PathBuf,
+    name: String,
+) -> Result<PathBuf, String> {
+    let from = roots.resolve(&path)?;
+    let to = documents::rename(&roots, &path, &name)?;
+    followed(&app, &from, to)
+}
+
+#[tauri::command(async)]
+pub fn move_entry(
+    app: AppHandle,
+    roots: State<Roots>,
+    from: PathBuf,
+    to: PathBuf,
+) -> Result<PathBuf, String> {
+    let old = roots.resolve(&from)?;
+    let to = documents::move_to(&roots, &from, &to)?;
+    followed(&app, &old, to)
 }
 
 #[tauri::command(async)]
@@ -124,4 +149,30 @@ pub fn reveal_entry(roots: State<Roots>, path: PathBuf) -> Result<(), String> {
         .status()
         .map_err(|error| error.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn list_changes(changes: State<Changes>, root: PathBuf) -> Vec<Change> {
+    changes.list(&root)
+}
+
+#[tauri::command(async)]
+pub fn change_sides(changes: State<Changes>, id: String) -> Result<Sides, String> {
+    changes.sides(&id)
+}
+
+#[tauri::command(async)]
+pub fn revert_change(app: AppHandle, id: String, force: bool) -> Result<Reverted, String> {
+    let result = app
+        .state::<Changes>()
+        .revert(&app.state::<Roots>(), &id, force);
+    let _ = app.emit("changes-changed", ());
+    result
+}
+
+#[tauri::command(async)]
+pub fn accept_change(app: AppHandle, id: String) -> Result<(), String> {
+    let result = app.state::<Changes>().accept(&id);
+    let _ = app.emit("changes-changed", ());
+    result
 }

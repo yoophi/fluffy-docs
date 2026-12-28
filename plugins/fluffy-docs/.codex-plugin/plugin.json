@@ -1,0 +1,10 @@
+{
+  "name": "fluffy-docs",
+  "version": "2026.12.0",
+  "description": "Read and change the Markdown documents shown in the fluffy-docs desktop app.",
+  "author": {
+    "name": "yoophi"
+  },
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}
