@@ -87,6 +87,18 @@ impl Roots {
         Ok(self.list())
     }
 
+    /// The Agentic Workbench server logs whole conversations, with the account's email, in the
+    /// directory an agent works in. This keeps them out of the user's Git repository.
+    pub fn prepare_agent_log(&self, root: &Path) -> Result<(), String> {
+        let log = self.resolve(root)?.join(".acp-raw-events");
+        fs::create_dir_all(&log).map_err(|error| error.to_string())?;
+        let ignore = log.join(".gitignore");
+        match ignore.exists() {
+            true => Ok(()),
+            false => write_bytes(&ignore, b"*\n"),
+        }
+    }
+
     /// The deepest registered directory that holds an already resolved path.
     pub fn root_of(&self, path: &Path) -> Option<PathBuf> {
         self.paths()
@@ -218,6 +230,22 @@ mod tests {
         assert!(roots.list()[0].available);
         fs::remove_dir(&root).unwrap();
         assert!(!roots.list()[0].available);
+    }
+
+    #[test]
+    fn the_agent_log_of_a_registered_directory_stays_out_of_git() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("root");
+        fs::create_dir(&root).unwrap();
+        let roots = registered(&[&root], &tmp.path().join("roots.json"));
+        let ignore = root.join(".acp-raw-events/.gitignore");
+        roots.prepare_agent_log(&root).unwrap();
+        assert_eq!(fs::read_to_string(&ignore).unwrap(), "*\n");
+        fs::write(&ignore, "mine").unwrap();
+        roots.prepare_agent_log(&root).unwrap();
+        assert_eq!(fs::read_to_string(&ignore).unwrap(), "mine");
+        assert!(roots.prepare_agent_log(tmp.path()).is_err());
+        assert!(!tmp.path().join(".acp-raw-events").exists());
     }
 
     #[test]

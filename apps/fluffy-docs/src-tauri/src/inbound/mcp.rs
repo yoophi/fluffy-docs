@@ -31,14 +31,15 @@ const DEFAULT_ADDR: &str = if cfg!(dev) {
 /// The address the MCP server listens on, or why it does not.
 static BOUND: OnceLock<Result<SocketAddr, String>> = OnceLock::new();
 
-/// The URL an agent session uses to reach this app's MCP server. Without the server no session
-/// starts: the user could neither see nor undo what the agent does.
-#[tauri::command]
-pub fn mcp_url() -> Result<String, String> {
+/// The URL an agent session in `root` uses to reach this app's MCP server. Without the server no
+/// session starts: the user could neither see nor undo what the agent does.
+#[tauri::command(async)]
+pub fn mcp_url(roots: State<Roots>, root: PathBuf) -> Result<String, String> {
     let address = BOUND
         .get()
         .ok_or("문서 도구를 아직 열지 못했습니다.")?
         .clone()?;
+    roots.prepare_agent_log(&root)?;
     Ok(format!("http://{address}/mcp"))
 }
 

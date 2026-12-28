@@ -20,7 +20,7 @@ export const useDirectoryAgent = (root: string) =>
   useAgent({
     // The Agentic Workbench server runs the ACP agents; a plain browser has none.
     connection: isTauri() ? () => invoke<ConnectionInfo>("agent_connection") : null,
-    mcp: { name: "fluffy-docs", url: () => invoke<string>("mcp_url") },
+    mcp: { name: "fluffy-docs", url: () => invoke<string>("mcp_url", { root }) },
     storagePrefix: "fluffy-docs",
     sessionKey: root,
     cwd: () => root,

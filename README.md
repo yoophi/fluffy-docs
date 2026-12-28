@@ -65,7 +65,7 @@ agent는 [Agentic Workbench](https://github.com/yoophi/agentic-workspace) 서버
 
 2026년 12월 9일 이전에 만든 Agentic Workbench는 앱을 꺼도 Codex 프로세스를 남깁니다. 남은 프로세스가 대화를 잡고 있어 다시 켰을 때 이어지지 않으니 Agentic Workbench를 업데이트하세요.
 
-서버는 등록한 디렉터리에 `.acp-raw-events/` 폴더를 만들어 대화 원본을 기록합니다. 여기에는 agent 계정의 이메일도 들어갑니다. 그 디렉터리를 Git으로 관리한다면 `.gitignore`에 추가하세요.
+서버는 등록한 디렉터리에 `.acp-raw-events/` 폴더를 만들어 대화 원본을 기록합니다. 여기에는 agent 계정의 이메일도 들어갑니다. 앱이 이 폴더에 `.gitignore`를 넣어 두므로 Git에는 올라가지 않지만, iCloud 같은 동기화는 막지 못합니다. 그런 디렉터리에서는 폴더를 가끔 지우세요.
 
 ## 변경 확인과 되돌리기
 
