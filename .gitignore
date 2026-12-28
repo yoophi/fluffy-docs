@@ -9,3 +9,6 @@ apps/*/src-tauri/gen/
 .archify/
 .superpowers/
 .todos/
+
+# Conversation logs the Agentic Workbench server writes in the directory an agent works in
+.acp-raw-events/

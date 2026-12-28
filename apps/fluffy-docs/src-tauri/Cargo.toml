@@ -18,6 +18,8 @@ percent-encoding = "2"
 sha2 = "0.10"
 unicode-normalization = "0.1"
 walkdir = "2"
+uuid = { version = "1", features = ["v4"] }
+workbench-desktop-client = { path = "../../../vendor/agentic-workspace/crates/workbench-desktop-client" }
 libc = "0.2"
 objc2-foundation = { version = "0.3", features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
 axum = "0.8"

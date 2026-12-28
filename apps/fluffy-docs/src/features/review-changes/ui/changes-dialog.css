@@ -1,0 +1,28 @@
+.changes-dialog {
+  width: min(960px, calc(100vw - 48px)); height: min(680px, calc(100dvh - 72px)); margin: auto; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--foreground);
+  box-shadow: 0 18px 60px #24342b40; font-family: var(--app-font);
+}
+.changes-dialog[open] { display: flex; flex-direction: column; }
+.changes-dialog::backdrop { background: #223a3433; }
+.changes-dialog header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.changes-dialog h2 { flex: 1; font-size: 15px; font-weight: 650; }
+.changes-dialog header > button:last-child { padding: 4px; border-radius: 5px; color: var(--muted-foreground); }
+.changes-dialog header > button:last-child:hover { background: var(--muted); }
+.changes-body { flex: 1; display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
+.changes-body > ul { padding: 8px; overflow: auto; border-inline-end: 1px solid var(--border); }
+.changes-body li button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; text-align: start; }
+.changes-body li button:hover { background: var(--muted); }
+.changes-body li button[aria-current="true"] { background: var(--selection); }
+.changes-body li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.changes-body li small { flex: none; color: var(--muted-foreground); font-size: 11px; }
+.changes-body > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.changes-body footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding: 10px 16px; border-top: 1px solid var(--border); }
+.changes-note { padding: 10px 16px; color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
+.changes-diff { flex: 1; min-height: 0; padding: 8px 0; overflow: auto; font-size: 12px; line-height: 1.6; }
+.changes-diff > div { display: flex; padding: 0 16px 0 8px; }
+.changes-diff span { flex: none; width: 20px; color: var(--muted-foreground); text-align: center; user-select: none; }
+.changes-diff code { flex: 1; min-width: 0; min-height: 1.6em; font-family: ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.changes-diff [data-kind="+"] { background: color-mix(in srgb, var(--success) 14%, transparent); }
+.changes-diff [data-kind="-"] { background: color-mix(in srgb, var(--destructive) 10%, transparent); }
+.changes-diff [data-kind="fold"] { margin: 4px 0; padding-inline: 28px; background: var(--muted); color: var(--muted-foreground); }

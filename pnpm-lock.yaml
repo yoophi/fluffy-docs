@@ -34,6 +34,9 @@ importers:
       '@yoophi/workbench-client':
         specifier: workspace:*
         version: link:../../vendor/agentic-workspace/packages/workbench-client
+      diff:
+        specifier: ^10.0.1
+        version: 10.0.1
       lucide-react:
         specifier: ^1.21.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -1301,6 +1304,9 @@ packages:
 
   devlop@1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
+
+  diff@10.0.1:
+    resolution: {integrity: sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w==}
 
   dompurify@3.5.2:
     resolution: {integrity: sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==}
@@ -3077,6 +3083,8 @@ snapshots:
   devlop@1.1.0:
     dependencies:
       dequal: 2.0.3
+
+  diff@10.0.1: {}
 
   dompurify@3.5.2:
     optionalDependencies:

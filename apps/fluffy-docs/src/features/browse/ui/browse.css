@@ -12,7 +12,7 @@
 .list-view:focus tr[aria-selected="true"], .column-view:focus .column-entry[aria-selected="true"] { box-shadow: inset 2px 0 var(--primary); }
 .entry-name { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .entry-name svg, .column-entry svg { flex: none; color: var(--primary); }
-.entry-name > span:last-child, .column-entry > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-name > span[title], .column-entry > span[title] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-toggle { flex: none; display: grid; place-items: center; width: 18px; height: 22px; }
 .entry-toggle svg { color: var(--muted-foreground); transition: rotate .12s; }
 tr[aria-expanded="true"] .entry-toggle svg { rotate: 90deg; }

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { RootsModel } from "../model";
 
 /** A native modal dialog: Esc closes it and focus stays inside. */
-export function SettingsDialog({ open, close, model }: { open: boolean; close: () => void; model: RootsModel }) {
+export function SettingsDialog({ open, close, model, setModels }: { open: boolean; close: () => void; model: RootsModel; setModels: (slot: HTMLElement | null) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) dialog.current?.showModal();
@@ -28,6 +28,13 @@ export function SettingsDialog({ open, close, model }: { open: boolean; close: (
         </ul>
         <Button type="button" variant="outline" onClick={() => void model.add()}><FolderPlus size={16} /> 디렉터리 추가…</Button>
       </section>
+      {model.active && (
+        <section aria-labelledby="settings-models">
+          <h3 id="settings-models">모델</h3>
+          <p>{model.active.name}에서 대화할 agent와 모델입니다. 바꾸면 새 대화를 시작합니다.</p>
+          <div ref={setModels} />
+        </section>
+      )}
     </dialog>
   );
 }

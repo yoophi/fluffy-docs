@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod mcp;
 
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
 };
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Shows the registered directories: their images may load and their changes are reported.
 pub fn follow_roots(app: &AppHandle) {
@@ -162,10 +163,28 @@ pub fn change_sides(changes: State<Changes>, id: String) -> Result<Sides, String
 }
 
 #[tauri::command(async)]
-pub fn revert_change(app: AppHandle, id: String, force: bool) -> Result<Reverted, String> {
-    let result = app
-        .state::<Changes>()
-        .revert(&app.state::<Roots>(), &id, force);
+pub fn revert_change(window: WebviewWindow, id: String) -> Result<(), String> {
+    let app = window.app_handle();
+    let revert = |force| {
+        app.state::<Changes>()
+            .revert(&app.state::<Roots>(), &id, force)
+    };
+    let confirmed = || {
+        app.dialog()
+            .message("agent가 고친 뒤 다시 바뀐 파일입니다. 되돌리면 그 변경도 사라집니다.")
+            .title("되돌리기")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "되돌리기".into(),
+                "취소".into(),
+            ))
+            .parent(&window)
+            .blocking_show()
+    };
+    let result = match revert(false) {
+        Ok(Reverted::ChangedSince) if confirmed() => revert(true).map(|_| ()),
+        other => other.map(|_| ()),
+    };
     let _ = app.emit("changes-changed", ());
     result
 }

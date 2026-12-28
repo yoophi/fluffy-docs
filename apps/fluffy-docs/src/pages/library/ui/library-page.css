@@ -35,7 +35,11 @@
 .settings-roots span { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .settings-roots small { color: var(--destructive); }
 
-.library-pane { height: 100%; }
+.library-pane:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+.library-pane > :first-child { flex: 1; min-height: 0; }
+.library-changes { padding: 3px 9px; border-radius: 6px; background: var(--selection); color: var(--primary); font-size: 12px; font-weight: 650; }
+.library-document { position: relative; }
+.entry-changed { flex: none; width: 7px; height: 7px; margin-inline: 2px 4px; border-radius: 50%; background: var(--warning); }
 .library-files, .library-document { display: flex; flex-direction: column; height: 100%; }
 .library-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--border); }
 .library-bar h1, .library-bar h2 { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }

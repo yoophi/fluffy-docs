@@ -10,4 +10,14 @@ export const resolveLink = (from: string, href: string) => invoke<LinkTarget | n
 export const reportContext = (root: string, document: string | null) => invoke<void>("report_context", { root, document });
 export const openExternal = (url: string) => invoke<void>("open_external", { url });
 
+/** Follows a link written in the document `from`: a web page in the browser, another document through `onOpen`. */
+export async function followLink(from: string, href: string, onOpen: (target: LinkTarget) => void, report: (message: string) => void) {
+  try {
+    if (/^[a-z][a-z\d+.-]*:/i.test(href)) return await openExternal(href);
+    const found = await resolveLink(from, href);
+    if (found) onOpen(found);
+    else report(`문서를 찾지 못했습니다: ${decodeURIComponent(href).replace(/^\.\//, "")}`);
+  } catch (reason) { report(String(reason)); }
+}
+
 export { DocumentView } from "./ui/document-view";

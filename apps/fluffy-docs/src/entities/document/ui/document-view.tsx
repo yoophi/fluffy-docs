@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { parseMarkdownToBlocks, stripInlineMarkdown } from "@yoophi/markdown-annotation-core";
 import { MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@yoophi/markdown-annotation-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { openExternal, readDocument, resolveLink, type DocumentFile, type LinkTarget } from "..";
+import { followLink, readDocument, type DocumentFile, type LinkTarget } from "..";
 import { findHeading } from "../model/heading";
 import "./document-view.css";
 
@@ -66,20 +66,13 @@ export function DocumentView({ target, onOpen, report }: { target: LinkTarget; o
   }, [target, loaded]);
 
   // Every link is handled here: the viewer itself only passes on those starting with `./`.
-  async function follow(event: MouseEvent) {
+  function follow(event: MouseEvent) {
     const href = (event.target as Element).closest("a")?.getAttribute("href");
     if (href == null) return;
     event.preventDefault();
     event.stopPropagation();
-    try {
-      if (href.startsWith("#")) showHeading(decodeURIComponent(href.slice(1)));
-      else if (/^[a-z][a-z\d+.-]*:/i.test(href)) await openExternal(href);
-      else {
-        const found = await resolveLink(path, href);
-        if (found) onOpen(found);
-        else report(`문서를 찾지 못했습니다: ${decodeURIComponent(href).replace(/^\.\//, "")}`);
-      }
-    } catch (reason) { report(String(reason)); }
+    if (!href.startsWith("#")) return void followLink(path, href, onOpen, report);
+    try { showHeading(decodeURIComponent(href.slice(1))); } catch { showHeading(href.slice(1)); }
   }
 
   const content = useMemo(() => <MarkdownViewer blocks={blocks} components={components} />, [blocks]);

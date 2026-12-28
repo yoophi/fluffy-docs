@@ -6,7 +6,7 @@ mod inbound;
 mod infrastructure;
 
 use application::{changes::Changes, roots::Roots};
-use inbound::mcp;
+use inbound::{agent, mcp};
 use infrastructure::watcher::Watcher;
 use tauri::{Emitter, Manager};
 
@@ -23,11 +23,17 @@ fn main() {
             })?);
             inbound::follow_roots(app.handle());
             app.manage(Changes::load(app.path().app_data_dir()?.join("changes")));
+            app.manage(agent::Desktop::new(app.handle())?);
             app.manage(mcp::Screen::default());
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-docs MCP server: {error}");
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<agent::Desktop>().retire(window.label());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             inbound::list_roots,
@@ -46,9 +52,15 @@ fn main() {
             inbound::change_sides,
             inbound::revert_change,
             inbound::accept_change,
+            agent::agent_connection,
             mcp::mcp_url,
             mcp::report_context
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run fluffy-docs");
+        .build(tauri::generate_context!())
+        .expect("failed to build fluffy-docs")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                tauri::async_runtime::block_on(app.state::<agent::Desktop>().shutdown());
+            }
+        });
 }

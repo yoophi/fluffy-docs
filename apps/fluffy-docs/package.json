@@ -20,6 +20,7 @@
     "@yoophi/markdown-annotation-react": "workspace:*",
     "@yoophi/workbench-agent-chat": "workspace:*",
     "@yoophi/workbench-client": "workspace:*",
+    "diff": "^10.0.1",
     "lucide-react": "^1.21.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

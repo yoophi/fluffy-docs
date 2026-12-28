@@ -1,16 +1,35 @@
-import { IconButton, Toolbar } from "@yoophi/app-kit-react";
+import { IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import { Columns3, List } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { DocumentView, reportContext, type LinkTarget } from "../../../entities/document";
+import { createPortal } from "react-dom";
+import { DocumentView, followLink, reportContext, type LinkTarget } from "../../../entities/document";
 import type { Root } from "../../../entities/root";
-import { ColumnView, ListView, useBrowser } from "../../../features/browse";
+import { documentMention, useDirectoryAgent } from "../../../features/agent-chat";
+import { ColumnView, ListView, useBrowser, type EntryTools } from "../../../features/browse";
 import { useFileActions } from "../../../features/manage-files";
+import { ChangesDialog, useChanges } from "../../../features/review-changes";
+import { AgentBar } from "./agent-bar";
+import { AgentChat } from "./agent-chat";
+import { AgentModels } from "./agent-models";
+import "./agent.css";
 
 /** One registered directory: its files and the document being read. It stays mounted while another one is shown. */
-export function LibraryPane({ root, active, visit, report }: { root: Root; active: boolean; visit: { from?: string; to: string } | null; report: (message: string) => void }) {
+export function LibraryPane({ root, active, visit, message, report, openSettings, models }: {
+  root: Root; active: boolean; visit: { from?: string; to: string } | null;
+  message: string; report: (message: string) => void;
+  openSettings: () => void; models: HTMLElement | null;
+}) {
   const browser = useBrowser(root.path);
   const files = useFileActions(browser, report);
+  const agent = useDirectoryAgent(root.path);
+  const review = useChanges(root.path, report);
+  const [reviewing, setReviewing] = useState(false);
+  const changed = useMemo(() => new Set(review.changes.map(change => change.path)), [review.changes]);
+  const tools: EntryTools = {
+    ...files,
+    name: entry => <>{files.name(entry)}{changed.has(entry.path) && <span className="entry-changed" role="img" aria-label="agent가 변경함" />}</>,
+  };
   const [jump, setJump] = useState<LinkTarget | null>(null);
   const target = useMemo(() => !browser.document ? null : jump?.path === browser.document ? jump : { path: browser.document, heading: null }, [browser.document, jump]);
 
@@ -62,7 +81,7 @@ export function LibraryPane({ root, active, visit, report }: { root: Root; activ
             <div className="library-entries" {...files.folder(root.path)} onKeyDown={files.onKeyDown}>
               {browser.error ? <p className="library-note" role="alert">{browser.error}</p>
                 : browser.folders.get(root.path)?.length === 0 ? <p className="library-note">마크다운 문서가 없습니다.</p>
-                : browser.view === "list" ? <ListView browser={browser} tools={files} /> : <ColumnView browser={browser} tools={files} />}
+                : browser.view === "list" ? <ListView browser={browser} tools={tools} /> : <ColumnView browser={browser} tools={tools} />}
             </div>
           </section>
         </ResizablePanel>
@@ -75,9 +94,16 @@ export function LibraryPane({ root, active, visit, report }: { root: Root; activ
                   <DocumentView target={target} onOpen={open} report={report} />
                 </>
               : <p className="library-note">문서를 고르면 여기에 표시합니다.</p>}
+            <AgentChat agent={agent} reading={browser.document ? documentMention(root.path, browser.document) : null}
+              onLink={href => void followLink(browser.document ?? `${root.path}/_.md`, href, open, report)} />
           </section>
         </ResizablePanel>
       </ResizablePanelGroup>
+      <StatusBar center={message}
+        start={review.changes.length > 0 && <button type="button" className="library-changes" onClick={() => setReviewing(true)}>변경 {review.changes.length}</button>}
+        end={<AgentBar agent={agent} openSettings={openSettings} />} />
+      <ChangesDialog open={reviewing} close={() => setReviewing(false)} root={root.path} model={review} />
+      {active && models && createPortal(<AgentModels agent={agent} name="settings-model" />, models)}
     </div>
   );
 }
