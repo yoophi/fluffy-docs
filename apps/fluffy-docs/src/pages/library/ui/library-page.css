@@ -34,3 +34,10 @@
 .settings-roots li > div { flex: 1; display: grid; min-width: 0; }
 .settings-roots span { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .settings-roots small { color: var(--destructive); }
+
+.library-pane { height: 100%; }
+.library-files { display: flex; flex-direction: column; height: 100%; }
+.library-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--border); }
+.library-bar h1 { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.library-entries { flex: 1; min-height: 0; overflow: auto; }
+.library-note { padding: 24px; color: var(--muted-foreground); text-align: center; }

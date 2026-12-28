@@ -1,0 +1,71 @@
+import { ChevronRight, FileText, Folder } from "lucide-react";
+import { useEffect, useId, type KeyboardEvent } from "react";
+import { listRows, parentOf, type Entry, type Sort } from "../../../entities/folder";
+import type { Browser } from "../model/use-browser";
+import { formatDate, formatSize } from "./format";
+
+const columns: { by: Sort["by"]; label: string }[] = [{ by: "name", label: "이름" }, { by: "modified", label: "수정일" }, { by: "size", label: "크기" }];
+
+export function ListView({ browser }: { browser: Browser }) {
+  const { root, folders, expanded, sort, selected, select, toggle } = browser;
+  const id = useId();
+  const rows = listRows(root, folders, expanded, sort);
+  const index = rows.findIndex(row => row.entry.path === selected?.path);
+
+  useEffect(() => { document.getElementById(`${id}-${index}`)?.scrollIntoView({ block: "nearest" }); }, [index]);
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.target !== event.currentTarget || event.metaKey || event.altKey || event.ctrlKey) return;
+    const current = rows[index]?.entry;
+    let next: Entry | undefined;
+    if (event.key === "ArrowDown") next = rows[index + 1]?.entry;
+    else if (event.key === "ArrowUp") next = rows[index < 0 ? rows.length - 1 : index - 1]?.entry;
+    else if (event.key === "Home") next = rows[0]?.entry;
+    else if (event.key === "End") next = rows[rows.length - 1]?.entry;
+    else if (event.key === "ArrowRight" && current?.isDir) {
+      if (!expanded.has(current.path)) toggle(current.path);
+      else if (rows[index + 1]?.depth > rows[index].depth) next = rows[index + 1].entry;
+    } else if (event.key === "ArrowLeft" && current) {
+      if (current.isDir && expanded.has(current.path)) toggle(current.path);
+      else next = rows.find(row => row.entry.path === parentOf(current.path))?.entry;
+    } else return;
+    event.preventDefault();
+    if (next) select(next);
+  }
+
+  return (
+    <table className="list-view" role="treegrid" aria-label="파일" tabIndex={0} aria-activedescendant={index < 0 ? undefined : `${id}-${index}`} onKeyDown={onKeyDown}>
+      <thead>
+        <tr>
+          {columns.map(({ by, label }) => (
+            <th key={by} scope="col" aria-sort={sort.by !== by ? undefined : sort.descending ? "descending" : "ascending"}>
+              <button type="button" onClick={() => browser.setSort({ by, descending: sort.by === by ? !sort.descending : by !== "name" })}>
+                {label}{sort.by === by && <span aria-hidden="true">{sort.descending ? "↓" : "↑"}</span>}
+              </button>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ entry, depth }, position) => (
+          <tr key={entry.path} id={`${id}-${position}`} aria-level={depth + 1} aria-selected={position === index}
+            aria-expanded={entry.isDir ? expanded.has(entry.path) : undefined}
+            onClick={() => select(entry)} onDoubleClick={() => { if (entry.isDir) toggle(entry.path); }}>
+            <td>
+              <span className="entry-name" style={{ paddingInlineStart: depth * 16 }}>
+                {entry.isDir
+                  ? <button type="button" tabIndex={-1} className="entry-toggle" aria-label={`${entry.name} ${expanded.has(entry.path) ? "접기" : "펼치기"}`}
+                      onClick={event => { event.stopPropagation(); toggle(entry.path); }} onDoubleClick={event => event.stopPropagation()}><ChevronRight size={14} /></button>
+                  : <span className="entry-toggle" />}
+                {entry.isDir ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
+                <span title={entry.name}>{entry.name}</span>
+              </span>
+            </td>
+            <td>{formatDate(entry.modified)}</td>
+            <td>{entry.isDir ? "--" : formatSize(entry.size)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

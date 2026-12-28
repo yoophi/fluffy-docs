@@ -1,3 +1,4 @@
+pub mod watcher;
 use std::{io::Write, path::Path};
 
 /// Replaces the file in one step, so a crash never leaves half a document.

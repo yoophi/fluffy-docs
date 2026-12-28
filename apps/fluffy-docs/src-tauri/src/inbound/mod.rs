@@ -1,11 +1,19 @@
-use crate::application::roots::{Root, Roots};
+use crate::{
+    application::{
+        documents::{self, Entry},
+        roots::{Root, Roots},
+    },
+    infrastructure::watcher::Watcher,
+};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-/// Lets the webview load images from the registered directories.
-pub fn allow_images(app: &AppHandle) {
-    for root in app.state::<Roots>().paths() {
+/// Shows the registered directories: their images may load and their changes are reported.
+pub fn follow_roots(app: &AppHandle) {
+    let paths = app.state::<Roots>().paths();
+    app.state::<Watcher>().watch(&paths);
+    for root in paths {
         if let Err(error) = app.asset_protocol_scope().allow_directory(&root, true) {
             eprintln!("Could not show images of {}: {error}", root.display());
         }
@@ -33,7 +41,7 @@ pub async fn add_roots(window: WebviewWindow) -> Result<Vec<Root>, String> {
             .map(|path| path.into_path().map_err(|error| error.to_string()))
             .collect::<Result<_, _>>()?;
         let list = window.state::<Roots>().add(paths)?;
-        allow_images(window.app_handle());
+        follow_roots(window.app_handle());
         Ok(list)
     })
     .await
@@ -41,6 +49,13 @@ pub async fn add_roots(window: WebviewWindow) -> Result<Vec<Root>, String> {
 }
 
 #[tauri::command]
-pub fn remove_root(roots: State<Roots>, path: PathBuf) -> Result<Vec<Root>, String> {
-    roots.remove(&path)
+pub fn remove_root(app: AppHandle, path: PathBuf) -> Result<Vec<Root>, String> {
+    let list = app.state::<Roots>().remove(&path)?;
+    follow_roots(&app);
+    Ok(list)
+}
+
+#[tauri::command(async)]
+pub fn list_folder(roots: State<Roots>, path: PathBuf) -> Result<Vec<Entry>, String> {
+    documents::list(&roots, &path)
 }

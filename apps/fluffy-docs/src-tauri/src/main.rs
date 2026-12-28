@@ -6,7 +6,8 @@ mod inbound;
 mod infrastructure;
 
 use application::roots::Roots;
-use tauri::Manager;
+use infrastructure::watcher::Watcher;
+use tauri::{Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
@@ -15,13 +16,18 @@ fn main() {
             let config = app.path().app_config_dir()?;
             std::fs::create_dir_all(&config)?;
             app.manage(Roots::load(config.join("roots.json")));
-            inbound::allow_images(app.handle());
+            let handle = app.handle().clone();
+            app.manage(Watcher::new(move |paths| {
+                let _ = handle.emit("files-changed", serde_json::json!({ "paths": paths }));
+            })?);
+            inbound::follow_roots(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             inbound::list_roots,
             inbound::add_roots,
-            inbound::remove_root
+            inbound::remove_root,
+            inbound::list_folder
         ])
         .run(tauri::generate_context!())
         .expect("failed to run fluffy-docs");

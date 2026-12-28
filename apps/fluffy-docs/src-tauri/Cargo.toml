@@ -13,3 +13,4 @@ serde_json = "1"
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tempfile = "3"
+notify = "6"
