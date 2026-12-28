@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { foldersTo, hiddenAbove, listFolder, parentOf, withoutHidden, type Entry, type Folders, type Sort } from "../../../entities/folder";
+import { closeTab, keepTab, moveTabs, noTabs, openTab, placeTab } from "./tabs";
 
 export type View = "list" | "columns";
 type Stored = { view: View; sort: Sort; showHidden: boolean };
@@ -29,11 +30,13 @@ export function useBrowser(root: string) {
   const [selected, setSelected] = useState<Entry | null>(null);
   // The folder being looked at. It stays when the selected entry goes away.
   const [place, setPlace] = useState(root);
-  const [document, setDocument] = useState<string | null>(null);
+  const [tabs, setTabs] = useState(noTabs);
   const [error, setError] = useState("");
   const known = useRef(folders);
   const latest = useRef(selected);
   latest.current = selected;
+  const latestTabs = useRef(tabs);
+  latestTabs.current = tabs;
   const follower = useRef(follow);
   follower.current = follow;
 
@@ -90,7 +93,22 @@ export function useBrowser(root: string) {
     setSelected(entry);
     if (entry) setPlace(entry.isDir ? entry.path : parentOf(entry.path));
     if (entry?.isDir) void open(entry.path);
-    else if (entry) setDocument(entry.path);
+    else if (entry) setTabs(current => openTab(current, entry.path));
+  }
+
+  /** Brings an open document to the front, and the selection to its file. */
+  function show(path: string) {
+    const entry = known.current.get(parentOf(path))?.find(item => item.path === path);
+    if (entry) expand(foldersTo(root, parentOf(path)));
+    select(entry ?? null);
+    setTabs(current => openTab(current, path));
+  }
+
+  function close(...paths: string[]) {
+    // A menu may ask long after it was opened.
+    const next = paths.reduce(closeTab, latestTabs.current);
+    setTabs(next);
+    if (next.active && next.active !== latestTabs.current.active) show(next.active);
   }
 
   function toggle(path: string) {
@@ -128,7 +146,7 @@ export function useBrowser(root: string) {
     const open = [...expanded].map(moved).filter(path => path !== null);
     put(next => { for (const path of [...next.keys()]) if (affected(path)) next.delete(path); });
     setExpanded(new Set(open));
-    setDocument(current => current && moved(current));
+    setTabs(current => moveTabs(current, moved));
     setPlace(current => moved(current) ?? parentOf(from));
     const changed = [parentOf(from), ...(kept ? [parentOf(kept)] : [])].filter(path => known.current.has(path));
     await Promise.all([...new Set([...changed, ...open.filter(path => !known.current.has(path))])].map(read));
@@ -143,7 +161,9 @@ export function useBrowser(root: string) {
   return {
     root, place: placeAbove ? parentOf(placeAbove) : place, folders: visible, selected: selected && above(selected.path) ? null : selected,
     allHidden: !!folders.get(root)?.length && !visible.get(root)?.length, refresh, showHidden, setShowHidden: (next: boolean) => remember({ showHidden: next }),
-    follow, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), expanded, toggle, select, document, reveal, error,
+    follow, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), expanded, toggle, select, reveal, error,
+    tabs, document: tabs.active, show, keep: (path: string) => setTabs(current => keepTab(current, path)), close,
+    moveTab: (path: string, target: string) => setTabs(current => placeTab(current, path, target)),
   };
 }
 

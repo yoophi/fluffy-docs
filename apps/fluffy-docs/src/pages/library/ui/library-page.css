@@ -47,5 +47,20 @@
 .library-bar h1, .library-bar h2 { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .library-entries { flex: 1; min-height: 0; overflow: auto; }
 .library-note { padding: 24px; color: var(--muted-foreground); text-align: center; }
-.library-document > .document-view { flex: 1; min-height: 0; }
+.library-tab:not([hidden]) { flex: 1; min-height: 0; }
+.document-tabs { flex: none; display: flex; overflow-x: auto; border-bottom: 1px solid var(--border); background: var(--sidebar); scrollbar-width: none; }
+.document-tab { position: relative; flex: none; display: flex; align-items: center; max-width: 220px; padding-inline-end: 6px; border-inline-end: 1px solid var(--border); color: var(--muted-foreground); }
+.document-tab:has([aria-selected="true"]) { background: var(--card); box-shadow: inset 0 2px var(--primary); color: var(--foreground); }
+.document-tab[data-dragged] { opacity: .5; }
+.document-tabs[data-drop], .document-tab[data-drop] { border-radius: 0; outline: none; }
+.document-tabs[data-drop], .document-tab[data-drop]:not(:has([aria-selected="true"])) { background: var(--sidebar); }
+/* The line shows where the tab will go. */
+.document-tab[data-drop]::after, .document-tabs[data-drop] > :last-child::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--primary); }
+[data-dragged] ~ [data-drop]::after, .document-tabs[data-drop] > :last-child::after { inset: 0 0 0 auto; }
+.document-tabs > .document-tab[data-dragged]::after { content: none; }
+.document-tab[data-preview] [role="tab"] { font-style: italic; }
+.document-tab [role="tab"] { min-width: 0; padding: 0 4px 0 12px; overflow: hidden; font-size: 12px; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; }
+.document-tab small { margin-inline-start: 5px; color: var(--muted-foreground); font-size: 11px; }
+.document-tab [role="tab"] + button { flex: none; padding: 2px; border-radius: 4px; color: var(--muted-foreground); }
+.document-tab [role="tab"] + button:hover { background: var(--muted); color: var(--foreground); }
 .library-bar h2 { font-size: 13px; font-weight: 500; }

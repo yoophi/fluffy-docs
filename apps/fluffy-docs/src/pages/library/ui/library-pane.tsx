@@ -4,6 +4,7 @@ import { Columns3, Eye, EyeOff, List } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DocumentView, followLink, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
+import { nameOf } from "../../../entities/folder";
 import type { Root } from "../../../entities/root";
 import { blockMention, documentMention, useDirectoryAgent } from "../../../features/agent-chat";
 import { ColumnView, ListView, useBrowser, type EntryTools } from "../../../features/browse";
@@ -12,7 +13,10 @@ import { ChangesDialog, useChanges } from "../../../features/review-changes";
 import { AgentBar } from "./agent-bar";
 import { AgentChat } from "./agent-chat";
 import { AgentModels } from "./agent-models";
+import { DocumentTabs } from "./document-tabs";
 import "./agent.css";
+
+const noBlocks: MarkdownBlock[] = [];
 
 /** One registered directory: its files and the document being read. It stays mounted while another one is shown. */
 export function LibraryPane({ root, active, visit, message, report, openSettings, models }: {
@@ -31,12 +35,11 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
     name: entry => <>{files.name(entry)}{entry.hidden && <EyeOff className="entry-hidden" size={13} role="img" aria-label="숨김" />}{changed.has(entry.path) && <span className="entry-changed" role="img" aria-label="agent가 변경함" />}</>,
   };
   const [jump, setJump] = useState<LinkTarget | null>(null);
-  const target = useMemo(() => !browser.document ? null : jump?.path === browser.document ? jump : { path: browser.document, heading: null }, [browser.document, jump]);
 
   // The selected blocks belong to one document and go with the next message.
   const [picked, setPicked] = useState<{ path: string | null; blocks: MarkdownBlock[] }>({ path: null, blocks: [] });
   const blocks = picked.path === browser.document ? picked.blocks : [];
-  const setBlocks = (next: MarkdownBlock[]) => setPicked({ path: browser.document, blocks: next });
+  const setBlocks = (next: MarkdownBlock[], path = browser.document) => setPicked({ path, blocks: next });
   const input = useRef<HTMLTextAreaElement>(null);
   /** Empties the selection for a message being sent. The returned function brings it back when that failed. */
   function takeBlocks() {
@@ -46,8 +49,8 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
 
   function open(next: LinkTarget) {
     report("");
-    setJump(next);
-    void browser.reveal(next.path);
+    // Only a document on screen can scroll to a heading.
+    void browser.reveal(next.path).then(() => setJump(next));
   }
 
   // An entry dropped on a directory in the sidebar leaves one pane and arrives in another.
@@ -67,6 +70,18 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
       if (event.metaKey && event.shiftKey && event.code === "KeyN") {
         event.preventDefault();
         files.addFolder(browser.place);
+        return;
+      }
+      if (event.ctrlKey && event.key === "Tab" && browser.document) {
+        event.preventDefault();
+        const { paths } = browser.tabs;
+        browser.show(paths[(paths.indexOf(browser.document) + (event.shiftKey ? -1 : 1) + paths.length) % paths.length]);
+        return;
+      }
+      // Without a document the menu gets the key and closes the window.
+      if (event.metaKey && !event.shiftKey && !event.altKey && event.code === "KeyW" && browser.document) {
+        event.preventDefault();
+        if (!event.repeat) browser.close(browser.document);
         return;
       }
       if (!event.metaKey || event.shiftKey || event.altKey || (event.key !== "1" && event.key !== "2")) return;
@@ -101,10 +116,16 @@ export function LibraryPane({ root, active, visit, message, report, openSettings
         <ResizablePanel minSize="260px">
           <section className="library-document" aria-label="문서"
             onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) setBlocks([]); }}>
-            {target
+            {browser.document
               ? <>
-                  <header className="library-bar"><h2 title={target.path}>{target.path.slice(root.path.length + 1)}</h2></header>
-                  <DocumentView target={target} selected={blocks} onSelect={setBlocks} onAsk={() => input.current?.focus()} onOpen={open} report={report} />
+                  <DocumentTabs browser={browser} report={report} />
+                  <header className="library-bar"><h2 title={browser.document}>{browser.document.slice(root.path.length + 1)}</h2></header>
+                  {browser.tabs.paths.map(path => (
+                    <div key={path} className="library-tab" role="tabpanel" aria-label={nameOf(path)} hidden={path !== browser.document}>
+                      <DocumentView path={path} target={jump} selected={picked.path === path ? picked.blocks : noBlocks}
+                        onSelect={next => setBlocks(next, path)} onAsk={() => input.current?.focus()} onOpen={open} report={report} />
+                    </div>
+                  ))}
                 </>
               : <p className="library-note">문서를 고르면 여기에 표시합니다.</p>}
             <AgentChat agent={agent} reading={browser.document ? documentMention(root.path, browser.document) : null}

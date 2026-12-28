@@ -62,7 +62,7 @@ export function ListView({ browser, tools }: { browser: Browser; tools: EntryToo
         {rows.map(({ entry, depth }, position) => (
           <tr key={entry.path} {...tools.entry(entry)} id={`${id}-${position}`} aria-level={depth + 1} aria-selected={position === index}
             aria-expanded={entry.isDir ? expanded.has(entry.path) : undefined}
-            onClick={() => select(entry)} onDoubleClick={() => { if (entry.isDir) toggle(entry.path); }}>
+            onClick={() => select(entry)} onDoubleClick={() => { if (entry.isDir) toggle(entry.path); else browser.keep(entry.path); }}>
             <td>
               <span className="entry-name" style={{ paddingInlineStart: depth * 16 }}>
                 {entry.isDir

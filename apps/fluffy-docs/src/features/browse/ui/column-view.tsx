@@ -44,7 +44,8 @@ export function ColumnView({ browser, tools }: { browser: Browser; tools: EntryT
               const open = entry.path === paths[level + 1];
               return (
                 <div key={entry.path} {...tools.entry(entry)} id={`${id}-${entry.path}`} className="column-entry" role="treeitem" aria-level={level + 1}
-                  aria-selected={entry.path === selected?.path} aria-expanded={entry.isDir ? open : undefined} data-open={open || undefined} onClick={() => select(entry)}>
+                  aria-selected={entry.path === selected?.path} aria-expanded={entry.isDir ? open : undefined} data-open={open || undefined} onClick={() => select(entry)}
+                  onDoubleClick={() => { if (!entry.isDir) browser.keep(entry.path); }}>
                   {entry.isDir ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
                   {tools.name(entry)}
                   {entry.isDir && <ChevronRight size={13} aria-hidden="true" />}

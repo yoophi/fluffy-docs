@@ -22,14 +22,13 @@ function localPath(document: string, src: string) {
 }
 
 /**
- * A document, kept up to date with its file. `target` names it, with the heading to show.
+ * A document, kept up to date with its file. `target` is the last link that was followed; it may lead to a heading here.
  * `onOpen` receives the documents its links lead to. `onAsk` is called when the user picked a block to write about.
  */
-export function DocumentView({ target, selected, onSelect, onAsk, onOpen, report }: {
-  target: LinkTarget; selected: MarkdownBlock[]; onSelect: (blocks: MarkdownBlock[]) => void; onAsk: () => void;
+export function DocumentView({ path, target, selected, onSelect, onAsk, onOpen, report }: {
+  path: string; target: LinkTarget | null; selected: MarkdownBlock[]; onSelect: (blocks: MarkdownBlock[]) => void; onAsk: () => void;
   onOpen: (target: LinkTarget) => void; report: (message: string) => void;
 }) {
-  const { path } = target;
   const [file, setFile] = useState<DocumentFile | null>(null);
   const [error, setError] = useState("");
   const container = useRef<HTMLDivElement>(null);
@@ -106,9 +105,7 @@ export function DocumentView({ target, selected, onSelect, onAsk, onOpen, report
 
   const loaded = file?.path;
   useEffect(() => {
-    if (loaded !== path) return;
-    if (target.heading) showHeading(target.heading);
-    else container.current?.scrollTo({ top: 0 });
+    if (loaded === path && target?.path === path && target.heading) showHeading(target.heading);
   }, [target, loaded]);
 
   // Every link is handled here: the viewer itself only passes on those starting with `./`.

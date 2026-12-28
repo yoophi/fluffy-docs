@@ -1,8 +1,9 @@
 import type { DragEvent, HTMLAttributes } from "react";
 
-const type = "application/x-fluffy-docs-path";
+const entry = "application/x-fluffy-docs-path";
 
-export const dragSource = (path: string): HTMLAttributes<HTMLElement> => ({
+/** `type` keeps things apart that are dragged for another reason than moving a file. */
+export const dragSource = (path: string, type = entry): HTMLAttributes<HTMLElement> => ({
   draggable: true,
   onDragStart(event) {
     event.dataTransfer.setData(type, path);
@@ -11,7 +12,7 @@ export const dragSource = (path: string): HTMLAttributes<HTMLElement> => ({
 });
 
 /** An element entries can be dropped on. `data-drop` marks it while one is above it. */
-export function dropTarget(onDrop: (from: string) => void): HTMLAttributes<HTMLElement> {
+export function dropTarget(onDrop: (from: string) => void, type = entry): HTMLAttributes<HTMLElement> {
   const leave = (event: DragEvent<HTMLElement>) => { delete event.currentTarget.dataset.drop; };
   return {
     onDragOver(event) {
