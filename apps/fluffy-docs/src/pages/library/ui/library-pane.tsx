@@ -5,10 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { DocumentView, type LinkTarget } from "../../../entities/document";
 import type { Root } from "../../../entities/root";
 import { ColumnView, ListView, useBrowser } from "../../../features/browse";
+import { useFileActions } from "../../../features/manage-files";
 
 /** One registered directory: its files and the document being read. It stays mounted while another one is shown. */
-export function LibraryPane({ root, active, report }: { root: Root; active: boolean; report: (message: string) => void }) {
+export function LibraryPane({ root, active, moved, report }: { root: Root; active: boolean; moved: { from: string; to: string } | null; report: (message: string) => void }) {
   const browser = useBrowser(root.path);
+  const files = useFileActions(browser, report);
   const [jump, setJump] = useState<LinkTarget | null>(null);
   const target = useMemo(() => !browser.document ? null : jump?.path === browser.document ? jump : { path: browser.document, heading: null }, [browser.document, jump]);
 
@@ -18,9 +20,23 @@ export function LibraryPane({ root, active, report }: { root: Root; active: bool
     void browser.reveal(next.path);
   }
 
+  // An entry dropped on a directory in the sidebar leaves one pane and arrives in another.
+  useEffect(() => {
+    if (!moved) return;
+    void (async () => {
+      if (moved.from.startsWith(`${root.path}/`)) await browser.follow(moved.from, moved.to);
+      if (moved.to.startsWith(`${root.path}/`)) await browser.reveal(moved.to);
+    })();
+  }, [moved]);
+
   useEffect(() => {
     if (!active) return;
     function onKeyDown(event: KeyboardEvent) {
+      if (event.metaKey && event.shiftKey && event.code === "KeyN") {
+        event.preventDefault();
+        files.addFolder(browser.place);
+        return;
+      }
       if (!event.metaKey || event.shiftKey || event.altKey || (event.key !== "1" && event.key !== "2")) return;
       event.preventDefault();
       browser.setView(event.key === "1" ? "list" : "columns");
@@ -41,10 +57,10 @@ export function LibraryPane({ root, active, report }: { root: Root; active: bool
                 <IconButton aria-label="열로 보기" title="열로 보기 (⌘2)" aria-pressed={browser.view === "columns"} onClick={() => browser.setView("columns")}><Columns3 size={16} /></IconButton>
               </Toolbar>
             </header>
-            <div className="library-entries">
+            <div className="library-entries" {...files.folder(root.path)} onKeyDown={files.onKeyDown}>
               {browser.error ? <p className="library-note" role="alert">{browser.error}</p>
                 : browser.folders.get(root.path)?.length === 0 ? <p className="library-note">마크다운 문서가 없습니다.</p>
-                : browser.view === "list" ? <ListView browser={browser} /> : <ColumnView browser={browser} />}
+                : browser.view === "list" ? <ListView browser={browser} tools={files} /> : <ColumnView browser={browser} tools={files} />}
             </div>
           </section>
         </ResizablePanel>

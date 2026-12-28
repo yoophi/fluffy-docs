@@ -1,7 +1,10 @@
 //! Reading and changing the Markdown files inside the registered directories.
 
 use super::roots::Roots;
-use crate::domain::{is_excluded, is_markdown, parse_link, split_wikilink_heading};
+use crate::{
+    domain::{is_excluded, is_markdown, parse_link, split_wikilink_heading, valid_name},
+    infrastructure,
+};
 use serde::Serialize;
 use std::{
     fs,
@@ -171,6 +174,83 @@ fn distance(folder: &Path, path: &Path) -> usize {
     folder.iter().count() + path.iter().count() - 2 * shared
 }
 
+/// The path of an entry itself: a link stands for the link, not for the file it leads to.
+fn entry_path(roots: &Roots, path: &Path) -> Result<PathBuf, String> {
+    let real = roots.resolve(path)?;
+    if roots.paths().iter().any(|root| root.starts_with(&real)) {
+        return Err(
+            "등록한 디렉터리는 이름을 바꾸거나 옮기거나 지울 수 없습니다. 설정에서 먼저 빼세요."
+                .into(),
+        );
+    }
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err("파일이나 폴더가 아닙니다.".into());
+    };
+    let path = roots.resolve(parent)?.join(name);
+    fs::symlink_metadata(&path).map_err(|_| "파일이 없어졌습니다.")?;
+    Ok(path)
+}
+
+/// Gives an entry a new name in its folder. A document keeps its extension when the name lacks one.
+pub fn rename(roots: &Roots, path: &Path, name: &str) -> Result<PathBuf, String> {
+    valid_name(name)?;
+    let from = entry_path(roots, path)?;
+    let mut name = name.to_owned();
+    if !from.is_dir() && !is_markdown(Path::new(&name)) {
+        name = format!(
+            "{name}.{}",
+            from.extension().unwrap_or_default().to_string_lossy()
+        );
+        valid_name(&name)?;
+    }
+    relocate(&from, from.with_file_name(name))
+}
+
+/// Moves an entry to the full path `to`, whose folder must exist.
+pub fn move_to(roots: &Roots, from: &Path, to: &Path) -> Result<PathBuf, String> {
+    let from = entry_path(roots, from)?;
+    let (Some(parent), Some(name)) = (to.parent(), to.file_name().and_then(|name| name.to_str()))
+    else {
+        return Err("옮길 곳의 경로가 올바르지 않습니다.".into());
+    };
+    valid_name(name)?;
+    let to = roots.resolve(parent)?.join(name);
+    if from.is_dir() {
+        if to != from && to.starts_with(&from) {
+            return Err("폴더를 자기 안으로 옮길 수 없습니다.".into());
+        }
+    } else if !is_markdown(&to) {
+        return Err("마크다운 파일(.md, .markdown)만 다룹니다.".into());
+    }
+    relocate(&from, to)
+}
+
+fn relocate(from: &Path, to: PathBuf) -> Result<PathBuf, String> {
+    if from == to {
+        return Ok(to);
+    }
+    let same_name = |a: &Path, b: &Path| {
+        let name =
+            |path: &Path| comparable(&path.file_name().unwrap_or_default().to_string_lossy());
+        a.parent() == b.parent() && name(a) == name(b)
+    };
+    // On a case-insensitive disk a file is in its own way when only the case of its name changes.
+    let itself = same_name(from, &to) && infrastructure::same_file(from, &to);
+    infrastructure::rename(from, &to, itself)?;
+    Ok(to)
+}
+
+pub fn create_folder(roots: &Roots, parent: &Path, name: &str) -> Result<PathBuf, String> {
+    valid_name(name)?;
+    let path = roots.resolve(parent)?.join(name);
+    fs::create_dir(&path).map_err(|error| infrastructure::describe(error, &path))?;
+    Ok(path)
+}
+
+pub fn trash(roots: &Roots, path: &Path) -> Result<(), String> {
+    infrastructure::trash(&entry_path(roots, path)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,5 +404,101 @@ mod tests {
         let (_tmp, root, roots) = library();
         let error = read(&roots, &root.join("gone.md")).unwrap_err();
         assert_eq!(error, "파일이 없어졌습니다.");
+    }
+
+    #[test]
+    fn renaming_never_replaces_another_file() {
+        let (_tmp, root, roots) = library();
+        let a = write(root.join("a.md"), "a");
+        let b = write(root.join("sub/b.md"), "b");
+        write(root.join("b.md"), "other");
+        assert!(rename(&roots, &a, "b.md")
+            .unwrap_err()
+            .contains("이미 있습니다"));
+        assert!(move_to(&roots, &b, &root.join("b.md"))
+            .unwrap_err()
+            .contains("이미 있습니다"));
+        assert!(create_folder(&roots, &root, "sub")
+            .unwrap_err()
+            .contains("이미 있습니다"));
+        let text = |path: &Path| fs::read_to_string(path).unwrap();
+        assert_eq!(
+            (text(&a), text(&b), text(&root.join("b.md"))),
+            ("a".into(), "b".into(), "other".into())
+        );
+    }
+
+    #[test]
+    fn only_the_letter_case_can_change() {
+        let (_tmp, root, roots) = library();
+        let note = write(root.join("Note.md"), "");
+        rename(&roots, &note, "note.md").unwrap();
+        assert_eq!(names(&roots, &root), ["note.md"]);
+    }
+
+    #[test]
+    fn a_hard_link_is_another_file() {
+        let (_tmp, root, roots) = library();
+        let a = write(root.join("a.md"), "");
+        fs::hard_link(&a, root.join("b.md")).unwrap();
+        assert!(rename(&roots, &a, "b.md")
+            .unwrap_err()
+            .contains("이미 있습니다"));
+    }
+
+    #[test]
+    fn a_document_keeps_its_markdown_extension() {
+        let (_tmp, root, roots) = library();
+        let a = write(root.join("a.md"), "");
+        let b = rename(&roots, &a, "b").unwrap();
+        assert_eq!(b, root.join("b.md"));
+        assert_eq!(rename(&roots, &b, "c.txt").unwrap(), root.join("c.txt.md"));
+        for name in ["", " ", ".x.md", "a/b.md", "a:b.md", &"가".repeat(90)] {
+            assert!(
+                rename(&roots, &root.join("c.txt.md"), name).is_err(),
+                "{name}"
+            );
+        }
+        assert!(create_folder(&roots, &root, "node_modules").is_err());
+        assert!(move_to(&roots, &root.join("c.txt.md"), &root.join("c.txt")).is_err());
+    }
+
+    #[test]
+    fn a_folder_cannot_move_into_itself() {
+        let (_tmp, root, roots) = library();
+        let inner = write(root.join("x/y/a.md"), "")
+            .parent()
+            .unwrap()
+            .to_owned();
+        assert!(move_to(&roots, &root.join("x"), &inner.join("x")).is_err());
+        assert_eq!(
+            move_to(&roots, &inner, &root.join("y")).unwrap(),
+            root.join("y")
+        );
+        assert!(root.join("y/a.md").is_file());
+    }
+
+    #[test]
+    fn a_registered_directory_cannot_be_renamed_moved_or_trashed() {
+        let (_tmp, root, roots) = library();
+        let nested = root.join("x/nested");
+        fs::create_dir_all(&nested).unwrap();
+        roots.add(vec![nested.clone()]).unwrap();
+        // Neither can a folder that holds one.
+        for dir in [&root, &nested, &root.join("x")] {
+            assert!(rename(&roots, dir, "z").is_err());
+            assert!(move_to(&roots, dir, &root.join("z")).is_err());
+            assert!(trash(&roots, dir).is_err());
+            assert!(dir.is_dir());
+        }
+    }
+
+    #[test]
+    fn a_link_is_renamed_instead_of_its_target() {
+        let (_tmp, root, roots) = library();
+        let target = write(root.join("a.md"), "");
+        std::os::unix::fs::symlink(&target, root.join("link.md")).unwrap();
+        rename(&roots, &root.join("link.md"), "other.md").unwrap();
+        assert_eq!(names(&roots, &root), ["a.md", "other.md"]);
     }
 }

@@ -2,11 +2,12 @@ import { ChevronRight, FileText, Folder } from "lucide-react";
 import { useEffect, useId, type KeyboardEvent } from "react";
 import { listRows, parentOf, type Entry, type Sort } from "../../../entities/folder";
 import type { Browser } from "../model/use-browser";
+import type { EntryTools } from "./entry-tools";
 import { formatDate, formatSize } from "./format";
 
 const columns: { by: Sort["by"]; label: string }[] = [{ by: "name", label: "이름" }, { by: "modified", label: "수정일" }, { by: "size", label: "크기" }];
 
-export function ListView({ browser }: { browser: Browser }) {
+export function ListView({ browser, tools }: { browser: Browser; tools: EntryTools }) {
   const { root, folders, expanded, sort, selected, select, toggle } = browser;
   const id = useId();
   const rows = listRows(root, folders, expanded, sort);
@@ -48,7 +49,7 @@ export function ListView({ browser }: { browser: Browser }) {
       </thead>
       <tbody>
         {rows.map(({ entry, depth }, position) => (
-          <tr key={entry.path} id={`${id}-${position}`} aria-level={depth + 1} aria-selected={position === index}
+          <tr key={entry.path} {...tools.entry(entry)} id={`${id}-${position}`} aria-level={depth + 1} aria-selected={position === index}
             aria-expanded={entry.isDir ? expanded.has(entry.path) : undefined}
             onClick={() => select(entry)} onDoubleClick={() => { if (entry.isDir) toggle(entry.path); }}>
             <td>
@@ -58,7 +59,7 @@ export function ListView({ browser }: { browser: Browser }) {
                       onClick={event => { event.stopPropagation(); toggle(entry.path); }} onDoubleClick={event => event.stopPropagation()}><ChevronRight size={14} /></button>
                   : <span className="entry-toggle" />}
                 {entry.isDir ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
-                <span title={entry.name}>{entry.name}</span>
+                {tools.name(entry)}
               </span>
             </td>
             <td>{formatDate(entry.modified)}</td>

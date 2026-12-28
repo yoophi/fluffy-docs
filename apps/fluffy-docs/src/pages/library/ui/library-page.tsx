@@ -2,6 +2,7 @@ import { Button, StatusBar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
 import { FolderPlus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { moveEntry, nameOf, parentOf } from "../../../entities/folder";
 import { useRoots } from "../model";
 import { LibraryPane } from "./library-pane";
 import { SettingsDialog } from "./settings-dialog";
@@ -18,6 +19,16 @@ export function LibraryPage() {
   const active = model.active?.path;
   useEffect(() => { if (active) setOpened(list => list.includes(active) ? list : [...list, active]); }, [active]);
 
+  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  async function moveInto(root: string, from: string) {
+    if (parentOf(from) === root) return;
+    try {
+      setMoved({ from, to: await moveEntry(from, `${root}/${nameOf(from)}`) });
+      setMessage("");
+      model.activate(root);
+    } catch (error) { setMessage(String(error)); }
+  }
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!event.metaKey || event.key !== ",") return;
@@ -31,10 +42,10 @@ export function LibraryPage() {
   return (
     <main className="library">
       <ResizablePanelGroup orientation="horizontal" className="library-panels">
-        <ResizablePanel defaultSize="200px" minSize="140px" maxSize="360px"><Sidebar model={model} openSettings={() => setSettings(true)} /></ResizablePanel>
+        <ResizablePanel defaultSize="200px" minSize="140px" maxSize="360px"><Sidebar model={model} moveInto={moveInto} openSettings={() => setSettings(true)} /></ResizablePanel>
         <ResizableHandle />
         <ResizablePanel minSize="480px">
-          {model.roots?.filter(root => opened.includes(root.path)).map(root => <LibraryPane key={root.path} root={root} active={root.path === active} report={setMessage} />)}
+          {model.roots?.filter(root => opened.includes(root.path)).map(root => <LibraryPane key={root.path} root={root} active={root.path === active} moved={moved} report={setMessage} />)}
           {model.roots && !model.active && (
             <div className="library-empty">
               <p>{model.roots.length ? "등록한 디렉터리를 찾을 수 없습니다." : "마크다운이 있는 디렉터리를 등록하세요."}</p>

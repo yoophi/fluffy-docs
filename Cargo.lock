@@ -814,7 +814,9 @@ dependencies = [
 name = "fluffy-docs"
 version = "2026.12.0"
 dependencies = [
+ "libc",
  "notify",
+ "objc2-foundation",
  "percent-encoding",
  "serde",
  "serde_json",

@@ -91,3 +91,37 @@ pub fn open_external(url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     Ok(())
 }
+
+#[tauri::command(async)]
+pub fn rename_entry(roots: State<Roots>, path: PathBuf, name: String) -> Result<PathBuf, String> {
+    documents::rename(&roots, &path, &name)
+}
+
+#[tauri::command(async)]
+pub fn move_entry(roots: State<Roots>, from: PathBuf, to: PathBuf) -> Result<PathBuf, String> {
+    documents::move_to(&roots, &from, &to)
+}
+
+#[tauri::command(async)]
+pub fn create_folder(
+    roots: State<Roots>,
+    parent: PathBuf,
+    name: String,
+) -> Result<PathBuf, String> {
+    documents::create_folder(&roots, &parent, &name)
+}
+
+#[tauri::command(async)]
+pub fn trash_entry(roots: State<Roots>, path: PathBuf) -> Result<(), String> {
+    documents::trash(&roots, &path)
+}
+
+#[tauri::command(async)]
+pub fn reveal_entry(roots: State<Roots>, path: PathBuf) -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(roots.resolve(&path)?)
+        .status()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}

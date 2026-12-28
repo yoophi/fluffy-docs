@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { columnPaths, listRows, sortEntries, type Entry } from "./rows.ts";
+import { foldersTo, listRows, sortEntries, type Entry } from "./rows.ts";
 
 const entry = (path: string, isDir = false, modified = 0, size = 0): Entry =>
   ({ path, name: path.slice(path.lastIndexOf("/") + 1), isDir, modified, size });
@@ -29,9 +29,7 @@ test("only the children of expanded folders are rows", () => {
   assert.equal(listRows("/r", folders, new Set(), byName).length, 3);
 });
 
-test("columns follow the selection down to its folder", () => {
-  assert.deepEqual(columnPaths("/r", null), ["/r"]);
-  assert.deepEqual(columnPaths("/r", entry("/r/z.md")), ["/r"]);
-  assert.deepEqual(columnPaths("/r", entry("/r/a/b.md")), ["/r", "/r/a"]);
-  assert.deepEqual(columnPaths("/r", entry("/r/a", true)), ["/r", "/r/a"]);
+test("there is one column for each folder on the way", () => {
+  assert.deepEqual(foldersTo("/r", "/r"), ["/r"]);
+  assert.deepEqual(foldersTo("/r", "/r/a/b"), ["/r", "/r/a", "/r/a/b"]);
 });

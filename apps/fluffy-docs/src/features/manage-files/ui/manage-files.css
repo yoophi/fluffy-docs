@@ -1,0 +1,2 @@
+.name-field { flex: 1; min-width: 0; height: 22px; padding: 0 4px; border: 1px solid var(--primary); border-radius: 4px; background: var(--card); color: var(--foreground); font: inherit; outline: none; }
+[data-drop] { border-radius: 5px; background: var(--selection); outline: 2px solid var(--primary); outline-offset: -2px; }

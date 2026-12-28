@@ -21,6 +21,7 @@ export function listRows(root: string, folders: Folders, expanded: ReadonlySet<s
 }
 
 export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** The folders from the root down to `path`, which is included. */
 export function foldersTo(root: string, path: string): string[] {
@@ -28,7 +29,3 @@ export function foldersTo(root: string, path: string): string[] {
   for (const part of path.slice(root.length + 1).split("/").filter(Boolean)) paths.push(`${paths[paths.length - 1]}/${part}`);
   return paths;
 }
-
-/** One column per folder on the way to the selection. */
-export const columnPaths = (root: string, selected: Entry | null) =>
-  foldersTo(root, !selected ? root : selected.isDir ? selected.path : parentOf(selected.path));

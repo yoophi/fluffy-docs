@@ -11,6 +11,23 @@ pub fn is_markdown(path: &Path) -> bool {
     })
 }
 
+/// Whether a file or folder may be given this name and still be shown.
+pub fn valid_name(name: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("이름을 입력하세요.".into());
+    }
+    if name.contains(['/', ':', '\0']) {
+        return Err("이름에 / 와 : 는 쓸 수 없습니다.".into());
+    }
+    if is_excluded(name) {
+        return Err("점으로 시작하는 이름과 node_modules는 쓸 수 없습니다.".into());
+    }
+    if name.len() > 255 {
+        return Err("이름이 너무 깁니다.".into());
+    }
+    Ok(())
+}
+
 /// A link as written in a document: its decoded path and the heading after `#`.
 pub fn parse_link(href: &str) -> (String, Option<String>) {
     let decode = |text: &str| {

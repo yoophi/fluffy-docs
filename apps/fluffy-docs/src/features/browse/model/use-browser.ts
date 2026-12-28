@@ -25,9 +25,13 @@ export function useBrowser(root: string) {
   const [folders, setFolders] = useState<Folders>(new Map());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<Entry | null>(null);
+  // The folder being looked at. It stays when the selected entry goes away.
+  const [place, setPlace] = useState(root);
   const [document, setDocument] = useState<string | null>(null);
   const [error, setError] = useState("");
   const known = useRef(folders);
+  const latest = useRef(selected);
+  latest.current = selected;
 
   function put(change: (next: Map<string, readonly Entry[]>) => void) {
     const next = new Map(known.current);
@@ -75,6 +79,7 @@ export function useBrowser(root: string) {
 
   function select(entry: Entry | null) {
     setSelected(entry);
+    if (entry) setPlace(entry.isDir ? entry.path : parentOf(entry.path));
     if (entry?.isDir) void open(entry.path);
     else if (entry) setDocument(entry.path);
   }
@@ -90,7 +95,7 @@ export function useBrowser(root: string) {
 
   function setView(next: View) {
     // Columns reach folders the list has not expanded yet.
-    if (next === "list" && selected) expand(foldersTo(root, parentOf(selected.path)));
+    if (next === "list") expand(foldersTo(root, selected ? parentOf(selected.path) : place));
     remember({ view: next });
   }
 
@@ -105,7 +110,23 @@ export function useBrowser(root: string) {
     if (entry) select(entry);
   }
 
-  return { root, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), folders, expanded, toggle, selected, select, document, setDocument, reveal, error };
+  /** Stays with an entry that was renamed or moved, and lets go of one that left this directory (`to` is null once it is trashed). */
+  async function follow(from: string, to: string | null) {
+    const kept = to?.startsWith(`${root}/`) ? to : null;
+    const affected = (path: string) => path === from || path.startsWith(`${from}/`);
+    const moved = (path: string) => !affected(path) ? path : kept && kept + path.slice(from.length);
+    const selection = latest.current && moved(latest.current.path);
+    const open = [...expanded].map(moved).filter(path => path !== null);
+    put(next => { for (const path of [...next.keys()]) if (affected(path)) next.delete(path); });
+    setExpanded(new Set(open));
+    setDocument(current => current && moved(current));
+    setPlace(current => moved(current) ?? parentOf(from));
+    const changed = [parentOf(from), ...(kept ? [parentOf(kept)] : [])].filter(path => known.current.has(path));
+    await Promise.all([...new Set([...changed, ...open.filter(path => !known.current.has(path))])].map(read));
+    if (selection && affected(latest.current?.path ?? from)) await reveal(selection);
+  }
+
+  return { root, place, follow, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), folders, expanded, toggle, selected, select, document, setDocument, reveal, error };
 }
 
 export type Browser = ReturnType<typeof useBrowser>;
