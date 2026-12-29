@@ -53,6 +53,8 @@ export function DocumentView({ path, target, wide, toc, selected, onSelect, onAs
     if (!file) return;
     for (const image of container.current?.querySelectorAll("img") ?? []) {
       const src = image.getAttribute("src") ?? "";
+      // The CSP blocks these. React keeps the element when the file changes, so its text may be marked already.
+      if (/^https?:/i.test(src) && !image.alt.startsWith("외부 이미지(")) image.alt = `외부 이미지(불러오지 않음): ${image.alt || src}`;
       if (/^[a-z][a-z\d+.-]*:/i.test(src)) continue;
       try { image.src = convertFileSrc(localPath(file.path, src)); } catch { /* a malformed address stays a broken image */ }
     }

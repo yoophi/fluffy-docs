@@ -1,10 +1,15 @@
 import { ArrowUp, AtSign, ChevronDown, ChevronUp, Pilcrow, X } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { readMessage, threadRows, type Mention } from "@yoophi/workbench-agent-chat";
 import { sessionNotePattern } from "../../../features/agent-chat";
 import type { Agent } from "./agent-models";
+
+// An image loads without a click, so an answer could send what the agent read to any server. It becomes a link instead.
+const components: Components = {
+  img: ({ src, alt }) => <a href={typeof src === "string" ? src : undefined}>{`이미지: ${alt || src || "주소 없음"}`}</a>,
+};
 
 /** `onLink` gets the address of a link in the answer. */
 const Answer = memo(function Answer({ text, onLink }: { text: string; onLink: (href: string) => void }) {
@@ -15,7 +20,7 @@ const Answer = memo(function Answer({ text, onLink }: { text: string; onLink: (h
       event.preventDefault();
       onLink(href);
     }}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{text}</ReactMarkdown>
     </article>
   );
 }, (old, next) => old.text === next.text);
