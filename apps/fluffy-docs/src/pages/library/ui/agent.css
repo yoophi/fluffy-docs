@@ -40,6 +40,7 @@
 .agent-message-user { align-self: flex-end; max-width: 88%; padding: 6px 10px; border-radius: 10px; background: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-message-user[data-pending="true"] { opacity: .6; }
 .agent-thread-note { color: var(--muted-foreground); font-size: 12px; }
+.agent-stop { margin-left: 4px; text-decoration: underline; cursor: pointer; }
 .agent-permission { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
 .agent-permission div { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-permission button { padding: 3px 9px; border: 1px solid var(--input); border-radius: 6px; cursor: pointer; }
@@ -61,7 +62,7 @@
 .agent-mention > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-input .agent-mention button { padding: 2px; border-radius: 4px; color: inherit; }
 .agent-message-user .agent-mention { display: flex; width: fit-content; margin-bottom: 3px; padding-right: 6px; background: var(--card); }
-.agent-attachments { display: flex; flex-wrap: wrap; gap: 3px; max-width: 100%; max-height: 96px; overflow: auto; }
+.agent-mentions { display: flex; flex-wrap: wrap; gap: 3px; max-width: 100%; max-height: 96px; overflow: auto; }
 .agent-mention > svg { flex: none; }
 .agent-bar-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .agent-bar-context { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
