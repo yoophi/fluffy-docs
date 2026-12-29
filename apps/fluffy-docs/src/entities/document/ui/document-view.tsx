@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { IconButton } from "@yoophi/app-kit-react";
 import { extractTocEntries, parseMarkdownToBlocks, stripInlineMarkdown, type MarkdownBlock } from "@yoophi/markdown-annotation-core";
 import { MarkdownToc, MarkdownViewer, scrollToBlock, type MarkdownViewerComponents } from "@yoophi/markdown-annotation-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
@@ -7,11 +8,13 @@ import { followLink, readDocument, type DocumentFile, type LinkTarget } from "..
 import { keepSelected, select } from "../model/blocks";
 import { findHeading } from "../model/heading";
 import { linkAddress, touches } from "../model/links";
+import { mermaidDialog } from "./mermaid-dialog";
 import "./document-view.css";
 
-// The viewer only uses these for its annotation toolbar, which document-view.css hides.
+// Apart from the charts, the viewer only uses these for its annotation toolbar, which document-view.css hides.
 const components: MarkdownViewerComponents = {
-  Button: ({ variant: _variant, size: _size, ...props }) => <button {...props} />,
+  MermaidExpandedDialog: mermaidDialog,
+  Button: ({ variant: _variant, size: _size, "aria-label": label = "", ...props }) => <IconButton aria-label={label} {...props} />,
   Tooltip: ({ children }) => children,
 };
 
@@ -77,6 +80,8 @@ export function DocumentView({ path, target, wide, toc, selected, onSelect, onAs
   function pick(event: MouseEvent) {
     // A click that ends a text selection, or one on a control of a chart, is not about the block.
     if (!window.getSelection()?.isCollapsed || (event.target as Element).closest("button, summary")) return;
+    const chart = (event.target as Element).closest("[data-mermaid-status=rendered] svg");
+    if (chart && !event.metaKey) return chart.closest("[data-mermaid-expanded-view]")?.querySelector<HTMLElement>("[data-mermaid-expanded-trigger]")?.click();
     const block = blockOf(event.target as Element);
     if (!block) return void (event.metaKey || onSelect([]));
     onSelect(select(selected, block, event.metaKey));

@@ -20,3 +20,13 @@
 .document-view [data-block-id][aria-current] { background: var(--selection); box-shadow: -8px 0 0 var(--selection), -10px 0 0 var(--primary); }
 .document-view [data-block-id][aria-current] :is(pre, blockquote, th) { background: transparent; }
 .document-view [data-block-id] > .absolute { display: none; }
+
+/* A chart is shown whole, narrowed to the text if it is wider. */
+.document-view .markdown-viewer__mermaid:not(.markdown-viewer__mermaid--fit) { max-height: none; overflow: visible; }
+.document-view .markdown-viewer__mermaid:not(.markdown-viewer__mermaid--fit) > div > svg { display: inline-block; max-width: 100%; height: auto; cursor: zoom-in; }
+.document-view .markdown-viewer__mermaid-actions { margin: -10px -10px 0 0; }
+.mermaid-dialog { width: calc(100vw - 32px); max-width: none; height: calc(100dvh - 32px); max-height: none; margin: auto; padding: 62px 16px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--foreground); }
+.mermaid-dialog::backdrop { background: #223a3433; }
+:is(.mermaid-dialog, .markdown-viewer__mermaid-actions) svg.lucide { width: 16px; height: 16px; }
+.mermaid-dialog-close { position: absolute; inset: 12px 12px auto auto; }
+.mermaid-dialog .markdown-viewer__mermaid-expanded-body { height: 100%; }
