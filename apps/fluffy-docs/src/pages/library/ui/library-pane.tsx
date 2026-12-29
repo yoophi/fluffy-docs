@@ -1,19 +1,18 @@
 import { IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
-import { Columns3, Eye, EyeOff, List, MoveHorizontal, TableOfContents } from "lucide-react";
+import { Columns3, Eye, EyeOff, List, MoveHorizontal, Settings, TableOfContents } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DocumentView, followLink, HtmlView, isHtml, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
 import { nameOf } from "../../../entities/folder";
 import type { Root } from "../../../entities/root";
-import { blockMention, documentMention, useDirectoryAgent } from "../../../features/agent-chat";
+import { blockMention, documentMention, sessionNotePattern, useDirectoryAgent } from "../../../features/agent-chat";
 import { ColumnView, ListView, useBrowser, type EntryTools } from "../../../features/browse";
 import { useFileActions } from "../../../features/manage-files";
 import { ChangesDialog, useChanges } from "../../../features/review-changes";
 import type { Reading } from "../model";
-import { AgentBar } from "./agent-bar";
-import { AgentChat } from "./agent-chat";
-import { AgentModels } from "./agent-models";
+import { AgentBar, AgentChat, AgentModels, useMentions } from "@yoophi/workbench-agent-chat/ui";
+import { Answer, Attachment } from "./agent-parts";
 import { DocumentTabs } from "./document-tabs";
 import "./agent.css";
 
@@ -47,6 +46,10 @@ export function LibraryPane({ root, active, visit, message, report, reading, ope
     setBlocks([]);
     return () => setPicked(current => current.blocks.length ? current : picked);
   }
+
+  // The document on screen and what is selected in it go with the next message.
+  const attached = useMentions(browser.document ? [documentMention(root.path, browser.document)] : []);
+  const blockMentions = browser.document ? blocks.map(block => blockMention(root.path, browser.document!, block)) : [];
 
   function open(next: LinkTarget) {
     report("");
@@ -137,16 +140,23 @@ export function LibraryPane({ root, active, visit, message, report, reading, ope
                   ))}
                 </>
               : <p className="library-note">문서를 고르면 여기에 표시합니다.</p>}
-            <AgentChat agent={agent} reading={browser.document ? documentMention(root.path, browser.document) : null}
-              blocks={browser.document ? blocks.map(block => blockMention(root.path, browser.document!, block)) : []}
-              removeBlock={index => setBlocks(blocks.filter((_, at) => at !== index))} takeBlocks={takeBlocks} input={input}
-              onLink={href => void followLink(browser.document ?? `${root.path}/_.md`, href, open, report)} />
+            <AgentChat agent={agent} intro={sessionNotePattern} mentions={[...attached.mentions, ...blockMentions]}
+              detach={mention => mention.kind === "block"
+                ? setBlocks(blocks.filter((_, at) => blockMentions[at].id !== mention.id))
+                : attached.detach(mention)}
+              takeMentions={takeBlocks} input={input} Mention={Attachment}
+              toolsUnavailable="이 에이전트는 fluffy-docs 도구를 쓸 수 없습니다." placeholder="문서에 대해 묻거나 고쳐 달라고 해보세요"
+              answer={text => <Answer text={text} onLink={href => void followLink(browser.document ?? `${root.path}/_.md`, href, open, report)} />} />
           </section>
         </ResizablePanel>
       </ResizablePanelGroup>
       <StatusBar center={message}
         start={review.changes.length > 0 && <button type="button" className="library-changes" onClick={() => setReviewing(true)}>변경 {review.changes.length}</button>}
-        end={<AgentBar agent={agent} openSettings={openSettings} />} />
+        end={<AgentBar agent={agent} ring menuEnd={close => (
+          <button type="button" className="agent-menu-settings" onClick={() => { close(); openSettings(); }}>
+            <Settings size={15} aria-hidden="true" /><span>설정…</span><kbd>⌘,</kbd>
+          </button>
+        )} />} />
       <ChangesDialog open={reviewing} close={() => setReviewing(false)} root={root.path} model={review} />
       {active && models && createPortal(<AgentModels agent={agent} name="settings-model" />, models)}
     </div>

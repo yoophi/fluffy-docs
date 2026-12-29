@@ -9,6 +9,7 @@ use application::{changes::Changes, roots::Roots};
 use inbound::{agent, html, mcp};
 use infrastructure::watcher::Watcher;
 use tauri::{Emitter, Manager};
+use workbench_desktop_client::AgentWindows;
 
 fn main() {
     tauri::Builder::default()
@@ -22,9 +23,7 @@ fn main() {
         // ask here too, and `html::Pages` sees to it that only they get a page.
         .plugin(
             tauri::plugin::Builder::<_>::new("stay")
-                .on_navigation(|_, url| {
-                    agent::own_origin(url).is_some() || url.scheme() == html::SCHEME
-                })
+                .on_navigation(|_, url| agent::is_own_page(url) || url.scheme() == html::SCHEME)
                 .build(),
         )
         .setup(|app| {
@@ -37,7 +36,7 @@ fn main() {
             })?);
             inbound::follow_roots(app.handle());
             app.manage(Changes::load(app.path().app_data_dir()?.join("changes")));
-            app.manage(agent::Desktop::new(app.handle())?);
+            app.manage(agent::agent_windows(app.handle())?);
             app.manage(mcp::Screen::default());
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-docs MCP server: {error}");
@@ -49,7 +48,7 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                window.state::<agent::Desktop>().retire(window.label());
+                window.state::<AgentWindows>().retire(window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -79,7 +78,7 @@ fn main() {
         .expect("failed to build fluffy-docs")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                tauri::async_runtime::block_on(app.state::<agent::Desktop>().shutdown());
+                tauri::async_runtime::block_on(app.state::<AgentWindows>().shutdown());
             }
         });
 }
