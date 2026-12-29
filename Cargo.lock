@@ -1217,6 +1217,7 @@ dependencies = [
  "ignore",
  "libc",
  "notify",
+ "objc2",
  "objc2-foundation",
  "percent-encoding",
  "pulldown-cmark",

@@ -79,7 +79,7 @@ struct Context {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct DocumentPath {
-    /// Absolute path of a Markdown file in a registered directory.
+    /// Absolute path of a Markdown or HTML file in a registered directory.
     path: PathBuf,
 }
 
@@ -87,7 +87,7 @@ struct DocumentPath {
 struct ReadDocument {
     #[serde(flatten)]
     document: Document,
-    /// Links to other documents. One without a path is broken.
+    /// Links of a Markdown document to other documents. One without a path is broken.
     links: Vec<Link>,
 }
 
@@ -155,7 +155,7 @@ struct FluffyDocsServer {
 
 #[tool_handler(
     name = "fluffy-docs",
-    instructions = "Markdown documents the user browses in the fluffy-docs app. Call get_instructions before reading or changing them. Change documents only with these tools, so that the user can review and undo each change."
+    instructions = "Markdown and HTML documents the user browses in the fluffy-docs app. Call get_instructions before reading or changing them. Change documents only with these tools, so that the user can review and undo each change."
 )]
 impl rmcp::ServerHandler for FluffyDocsServer {}
 

@@ -21,7 +21,8 @@ walkdir = "2"
 uuid = { version = "1", features = ["v4"] }
 workbench-desktop-client = { path = "../../../vendor/agentic-workspace/crates/workbench-desktop-client" }
 libc = "0.2"
-objc2-foundation = { version = "0.3", features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSError", "NSFileManager", "NSString", "NSURL"] }
 axum = "0.8"
 pulldown-cmark = { version = "0.13", default-features = false }
 rmcp = { version = "3", default-features = false, features = ["base64", "macros", "schemars", "server", "transport-streamable-http-server"] }

@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod html;
 pub mod mcp;
 
 use crate::{

@@ -14,7 +14,7 @@
       { "title": "fluffy-docs", "width": 1240, "height": 800, "minWidth": 760, "minHeight": 520, "dragDropEnabled": false }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: asset: http://asset.localhost; connect-src ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: asset: http://asset.localhost; connect-src ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*; frame-src html-document:",
       "assetProtocol": { "enable": true, "scope": [] }
     }
   },

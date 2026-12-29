@@ -5,10 +5,18 @@ pub fn is_excluded(name: &str) -> bool {
     name.starts_with('.') || name == "node_modules"
 }
 
-pub fn is_markdown(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| {
-        extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
-    })
+/// Whether the app shows a file.
+pub fn is_document(path: &Path) -> bool {
+    has_extension(path, &["md", "markdown"]) || is_html(path)
+}
+
+pub fn is_html(path: &Path) -> bool {
+    has_extension(path, &["html", "htm"])
+}
+
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .is_some_and(|own| extensions.iter().any(|item| own.eq_ignore_ascii_case(item)))
 }
 
 /// Whether a file or folder may be given this name and still be shown.

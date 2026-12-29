@@ -1,11 +1,11 @@
-//! Reading and changing the Markdown files inside the registered directories.
+//! Reading and changing the documents inside the registered directories.
 
 use super::{
     hidden::{self, Hidden},
     roots::Roots,
 };
 use crate::{
-    domain::{is_excluded, is_markdown, parse_link, split_wikilink_heading, valid_name},
+    domain::{is_document, is_excluded, is_html, parse_link, split_wikilink_heading, valid_name},
     infrastructure,
 };
 use serde::Serialize;
@@ -30,7 +30,7 @@ pub struct Entry {
     pub hidden: bool,
 }
 
-/// The folders and Markdown files directly inside a folder.
+/// The folders and documents directly inside a folder.
 pub fn list(roots: &Roots, dir: &Path) -> Result<Vec<Entry>, String> {
     let dir = roots.resolve(dir)?;
     let hidden = Hidden::of(&roots.root_of(&dir).unwrap_or_default());
@@ -50,7 +50,7 @@ pub fn list(roots: &Roots, dir: &Path) -> Result<Vec<Entry>, String> {
         let Ok(data) = fs::metadata(&path) else {
             continue;
         };
-        if !data.is_dir() && !is_markdown(&path) {
+        if !data.is_dir() && !is_document(&path) {
             continue;
         }
         let modified = data
@@ -77,17 +77,17 @@ pub struct Document {
     pub version: String,
 }
 
-/// The real path of a Markdown file, whether or not it exists yet.
-fn markdown_path(roots: &Roots, path: &Path) -> Result<PathBuf, String> {
+/// The real path of a document, whether or not it exists yet.
+fn document_path(roots: &Roots, path: &Path) -> Result<PathBuf, String> {
     let path = roots.resolve(path)?;
-    if !is_markdown(&path) || path.is_dir() {
-        return Err("마크다운 파일(.md, .markdown)만 다룹니다.".into());
+    if !is_document(&path) || path.is_dir() {
+        return Err("마크다운(.md, .markdown)과 HTML(.html, .htm) 파일만 다룹니다.".into());
     }
     Ok(path)
 }
 
 pub fn read(roots: &Roots, path: &Path) -> Result<Document, String> {
-    let path = markdown_path(roots, path)?;
+    let path = document_path(roots, path)?;
     let data = fs::metadata(&path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => "파일이 없어졌습니다.".to_owned(),
         _ => error.to_string(),
@@ -150,7 +150,7 @@ fn locate(
 fn find(roots: &Roots, from: &Path, link: &str, files: &Files) -> Option<PathBuf> {
     let folder = from.parent()?;
     if let Ok(path) = roots.resolve(&folder.join(link)) {
-        if path.is_dir() || (path.is_file() && is_markdown(&path)) {
+        if path.is_dir() || (path.is_file() && is_document(&path)) {
             return Some(path);
         }
     }
@@ -162,7 +162,7 @@ fn find(roots: &Roots, from: &Path, link: &str, files: &Files) -> Option<PathBuf
         })
         .collect();
     let name = wanted.last_mut()?;
-    if !is_markdown(Path::new(name)) {
+    if !is_document(Path::new(name)) {
         name.push_str(".md");
     }
     let root = roots.root_of(from)?;
@@ -187,7 +187,7 @@ fn documents_in(root: &Path) -> Vec<PathBuf> {
         .into_iter()
         .filter_entry(|item| !is_excluded(&item.file_name().to_string_lossy()))
         .flatten()
-        .filter(|item| item.file_type().is_file() && is_markdown(item.path()))
+        .filter(|item| item.file_type().is_file() && is_document(item.path()))
         .map(|item| item.into_path())
         .collect()
 }
@@ -201,9 +201,12 @@ pub struct Link {
     pub heading: Option<String>,
 }
 
-/// The links of a document to other documents. Web links, images and links within it are left out.
+/// The links of a Markdown document to other documents. Web links, images and links within it are left out.
 pub fn links(roots: &Roots, from: &Path, text: &str) -> Vec<Link> {
     use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+    if is_html(from) {
+        return Vec::new();
+    }
     let files = Files::new();
     let mut links = Vec::new();
     for event in Parser::new_ext(text, Options::all()) {
@@ -218,7 +221,7 @@ pub fn links(roots: &Roots, from: &Path, text: &str) -> Vec<Link> {
         let wiki = matches!(link_type, LinkType::WikiLink { .. });
         let (link, path, heading) = if wiki {
             let note = dest_url.trim();
-            let path = if is_markdown(Path::new(note)) {
+            let path = if is_document(Path::new(note)) {
                 note.into()
             } else {
                 format!("{note}.md")
@@ -277,7 +280,7 @@ pub fn write(
         }
         None => {
             ensure_parent(roots, path)?;
-            let path = markdown_path(roots, path)?;
+            let path = document_path(roots, path)?;
             valid_name(&path.file_name().unwrap_or_default().to_string_lossy())?;
             path
         }
@@ -373,7 +376,7 @@ pub fn rename(roots: &Roots, path: &Path, name: &str) -> Result<PathBuf, String>
     valid_name(name)?;
     let from = entry_path(roots, path)?;
     let mut name = name.to_owned();
-    if !from.is_dir() && !is_markdown(Path::new(&name)) {
+    if !from.is_dir() && !is_document(Path::new(&name)) {
         name = format!(
             "{name}.{}",
             from.extension().unwrap_or_default().to_string_lossy()
@@ -396,8 +399,8 @@ pub fn move_to(roots: &Roots, from: &Path, to: &Path) -> Result<PathBuf, String>
         if to != from && to.starts_with(&from) {
             return Err("폴더를 자기 안으로 옮길 수 없습니다.".into());
         }
-    } else if !is_markdown(&to) {
-        return Err("마크다운 파일(.md, .markdown)만 다룹니다.".into());
+    } else if !is_document(&to) {
+        return Err("마크다운(.md, .markdown)과 HTML(.html, .htm) 파일만 다룹니다.".into());
     }
     relocate(roots, &from, to)
 }
@@ -475,6 +478,31 @@ pub mod tests {
                 .find(|entry| entry.name == "sub")
                 .unwrap()
                 .is_dir
+        );
+    }
+
+    #[test]
+    fn html_is_a_document_like_markdown() {
+        let (_tmp, root, roots) = library();
+        write_file(root.join("a.md"), "[page](sub/page.html) [[page]]");
+        let page = write_file(root.join("sub/page.html"), "<p>[no](link.md)</p>");
+        write_file(root.join("sub/B.HTM"), "");
+        assert_eq!(names(&roots, &root.join("sub")), ["B.HTM", "page.html"]);
+        let found = follow(&roots, &root.join("a.md"), "sub/page.html");
+        assert_eq!(found, Some((page.clone(), None)));
+        assert_eq!(
+            follow(&roots, &root.join("a.md"), "page.html").unwrap().0,
+            page
+        );
+        // What looks like Markdown in a page is not a link.
+        assert!(links(&roots, &page, "[no](link.md)").is_empty());
+        let renamed = rename(&roots, &page, "new").unwrap();
+        assert_eq!(renamed, root.join("sub/new.html"));
+        let renamed = rename(&roots, &renamed, "other.html").unwrap();
+        assert_eq!(renamed, root.join("sub/other.html"));
+        assert_eq!(
+            move_to(&roots, &renamed, &root.join("top.html")).unwrap(),
+            root.join("top.html")
         );
     }
 

@@ -1,15 +1,15 @@
 ---
 name: fluffy-docs
-description: Read, write, reorganize and link the local Markdown documents the user browses in the fluffy-docs app. Use when the fluffy-docs MCP server is connected and the user asks about the document on screen, or asks to edit, create, rename, move, split, merge or tidy up documents in a registered directory.
+description: Read, write, reorganize and link the local Markdown and HTML documents the user browses in the fluffy-docs app. Use when the fluffy-docs MCP server is connected and the user asks about the document on screen, or asks to edit, create, rename, move, split, merge or tidy up documents in a registered directory.
 ---
 
 # fluffy-docs
 
-fluffy-docs shows the Markdown files of the directories the user registered. The user reads there while you make the changes. Everything you change with these tools appears in the app at once, and the user can compare it with the text from before and undo it.
+fluffy-docs shows the Markdown and HTML files of the directories the user registered. The user reads there while you make the changes. Everything you change with these tools appears in the app at once, and the user can compare it with the text from before and undo it.
 
 ## Start
 
-Call `get_context`. It returns the registered `directories`, the `activeDirectory` and the `openDocument`. "This document" means `openDocument`; "here" means `activeDirectory`. All paths are absolute. Only files ending in `.md` or `.markdown` inside a registered directory can be read or changed.
+Call `get_context`. It returns the registered `directories`, the `activeDirectory` and the `openDocument`. "This document" means `openDocument`; "here" means `activeDirectory`. All paths are absolute. Only files ending in `.md`, `.markdown`, `.html` or `.htm` inside a registered directory can be read or changed. Write Markdown unless the user asks for HTML.
 
 A message from the app may start with lines like `@block#<path>:<first line>-<last line> "<text>"`. These are the blocks the user selected in that document; the path is URL-encoded and relative to the directory. "This" or "here" means these blocks. Change only them unless the user asks for more. The text is a JSON string holding the Markdown source. If the lines have moved, find the block by its text.
 
@@ -17,7 +17,7 @@ To find documents, list and search the directories with your own read-only tools
 
 ## Change documents
 
-**Change Markdown files in a registered directory only with the tools below.** Your own editing tools, `sed`, `mv` or `rm` would also work, but the user could not see or undo what they did.
+**Change these files in a registered directory only with the tools below.** Your own editing tools, `sed`, `mv` or `rm` would also work, but the user could not see or undo what they did.
 
 | To | Call |
 | --- | --- |
@@ -39,7 +39,7 @@ Missing folders are created by `write_document` and `move_document`. Existing fi
 
 Documents link to each other with Markdown links, `[text](folder/note.md#heading)`, and with wikilinks, `[[note]]`, `[[folder/note|text]]`, `[[note#heading]]`. A Markdown link is relative to its document. A wikilink finds the nearest document with that name in the same directory. Use the style the document already uses.
 
-`read_document` lists the `links` to other documents. A link whose `path` is null is broken.
+For a Markdown document `read_document` lists the `links` to other documents; look for the links of an HTML document in its text. A link whose `path` is null is broken.
 
 After moving or renaming a document, repair its links:
 
@@ -49,6 +49,8 @@ After moving or renaming a document, repair its links:
 ## Diagrams
 
 The app draws fenced `mermaid` blocks. Use them for diagrams instead of ASCII art.
+
+HTML documents run their own inline scripts, but the app blocks everything they load from elsewhere except Google Fonts. Put styles, scripts and images into the file itself. Relative links to other documents work.
 
 ## Finish
 

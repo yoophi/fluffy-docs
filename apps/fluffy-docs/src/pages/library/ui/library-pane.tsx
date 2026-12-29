@@ -3,7 +3,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/ap
 import { Columns3, Eye, EyeOff, List, MoveHorizontal, TableOfContents } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DocumentView, followLink, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
+import { DocumentView, followLink, HtmlView, isHtml, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
 import { nameOf } from "../../../entities/folder";
 import type { Root } from "../../../entities/root";
 import { blockMention, documentMention, useDirectoryAgent } from "../../../features/agent-chat";
@@ -108,7 +108,7 @@ export function LibraryPane({ root, active, visit, message, report, reading, ope
             </header>
             <div className="library-entries" {...files.folder(root.path)} onKeyDown={files.onKeyDown}>
               {browser.error ? <p className="library-note" role="alert">{browser.error}</p>
-                : browser.folders.get(root.path)?.length === 0 ? <p className="library-note">{browser.allHidden ? "숨긴 항목만 있습니다." : "마크다운 문서가 없습니다."}</p>
+                : browser.folders.get(root.path)?.length === 0 ? <p className="library-note">{browser.allHidden ? "숨긴 항목만 있습니다." : "마크다운이나 HTML 문서가 없습니다."}</p>
                 : browser.view === "list" ? <ListView browser={browser} tools={tools} /> : <ColumnView browser={browser} tools={tools} />}
             </div>
           </section>
@@ -122,15 +122,17 @@ export function LibraryPane({ root, active, visit, message, report, reading, ope
                   <DocumentTabs browser={browser} report={report} />
                   <header className="library-bar">
                     <h2 title={browser.document}>{browser.document.slice(root.path.length + 1)}</h2>
-                    <Toolbar aria-label="문서 보기 방식">
+                    {!isHtml(browser.document) && <Toolbar aria-label="문서 보기 방식">
                       <IconButton aria-label="전체 너비로 보기" title="전체 너비로 보기" aria-pressed={reading.wide} onClick={() => reading.toggle("wide")}><MoveHorizontal size={16} /></IconButton>
                       <IconButton aria-label="목차 보기" title="목차 보기" aria-pressed={reading.toc} onClick={() => reading.toggle("toc")}><TableOfContents size={16} /></IconButton>
-                    </Toolbar>
+                    </Toolbar>}
                   </header>
-                  {browser.tabs.paths.map(path => (
+                  {/* In an order of their own: a frame that moves in the page loses its document. */}
+                  {browser.tabs.paths.slice().sort().map(path => (
                     <div key={path} className="library-tab" role="tabpanel" aria-label={nameOf(path)} hidden={path !== browser.document}>
-                      <DocumentView path={path} target={jump} wide={reading.wide} toc={reading.toc} selected={picked.path === path ? picked.blocks : noBlocks}
-                        onSelect={next => setBlocks(next, path)} onAsk={() => input.current?.focus()} onOpen={open} report={report} />
+                      {isHtml(path) ? <HtmlView path={path} target={jump} onOpen={open} report={report} />
+                      : <DocumentView path={path} target={jump} wide={reading.wide} toc={reading.toc} selected={picked.path === path ? picked.blocks : noBlocks}
+                        onSelect={next => setBlocks(next, path)} onAsk={() => input.current?.focus()} onOpen={open} report={report} />}
                     </div>
                   ))}
                 </>

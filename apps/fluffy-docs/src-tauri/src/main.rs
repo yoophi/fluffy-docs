@@ -6,17 +6,25 @@ mod inbound;
 mod infrastructure;
 
 use application::{changes::Changes, roots::Roots};
-use inbound::{agent, mcp};
+use inbound::{agent, html, mcp};
 use infrastructure::watcher::Watcher;
 use tauri::{Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        // Whatever a document contains, the window never leaves the app for another page.
+        .manage(html::Pages::default())
+        .register_uri_scheme_protocol(html::SCHEME, |context, request| {
+            let pages = context.app_handle().state::<html::Pages>();
+            pages.respond(request.uri().path())
+        })
+        // Whatever a document contains, the window never leaves the app for another page. The frames of HTML documents
+        // ask here too, and `html::Pages` sees to it that only they get a page.
         .plugin(
             tauri::plugin::Builder::<_>::new("stay")
-                .on_navigation(|_, url| agent::own_origin(url).is_some())
+                .on_navigation(|_, url| {
+                    agent::own_origin(url).is_some() || url.scheme() == html::SCHEME
+                })
                 .build(),
         )
         .setup(|app| {
@@ -34,6 +42,9 @@ fn main() {
             if let Err(error) = mcp::start(app.handle()) {
                 eprintln!("Could not start fluffy-docs MCP server: {error}");
             }
+            if let Some(window) = app.get_webview_window("main") {
+                html::close_leaks(&window)?;
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -47,6 +58,7 @@ fn main() {
             inbound::remove_root,
             inbound::list_folder,
             inbound::read_document,
+            html::open_page,
             inbound::resolve_link,
             inbound::open_external,
             inbound::rename_entry,

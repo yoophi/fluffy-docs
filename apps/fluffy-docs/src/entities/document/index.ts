@@ -7,6 +7,10 @@ export type DocumentFile = { path: string; text: string; version: string };
 export type LinkTarget = { path: string; heading: string | null };
 
 export const readDocument = (path: string) => invoke<DocumentFile>("read_document", { path });
+/** `ticket` is an address that works once. */
+export type Page = { version: string; ticket: string };
+/** Gets an HTML document ready for a frame, or null while it still has the version `known`. */
+export const openPage = (path: string, known: string | null) => invoke<Page | null>("open_page", { path, known });
 /** Where a relative link or a wikilink of a document leads, or null when no document matches. */
 export const resolveLink = (from: string, href: string) => invoke<LinkTarget | null>("resolve_link", { from, href });
 /** Tells agents what the user is looking at. */
@@ -23,4 +27,7 @@ export async function followLink(from: string, href: string, onOpen: (target: Li
   } catch (reason) { report(String(reason)); }
 }
 
+export const isHtml = (path: string) => /\.html?$/i.test(path);
+
 export { DocumentView } from "./ui/document-view";
+export { HtmlView } from "./ui/html-view";

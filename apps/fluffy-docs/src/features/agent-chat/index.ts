@@ -4,8 +4,8 @@ import type { ConnectionInfo } from "@yoophi/workbench-client";
 import type { MarkdownBlock } from "../../entities/document";
 
 const sessionNote = (root: string) =>
-  `[fluffy-docs] 이 대화는 fluffy-docs 앱에서 디렉터리 "${root}"의 마크다운 문서를 보며 나누는 것입니다. `
-  + "먼저 fluffy-docs MCP 도구 get_instructions 를 읽으세요. 이 디렉터리의 마크다운은 반드시 fluffy-docs MCP 도구로만 고치세요. 다른 방법으로 고치면 사용자가 변경을 확인하거나 되돌릴 수 없습니다. "
+  `[fluffy-docs] 이 대화는 fluffy-docs 앱에서 디렉터리 "${root}"의 문서를 보며 나누는 것입니다. `
+  + "먼저 fluffy-docs MCP 도구 get_instructions 를 읽으세요. 이 디렉터리의 마크다운과 HTML은 반드시 fluffy-docs MCP 도구로만 고치세요. 다른 방법으로 고치면 사용자가 변경을 확인하거나 되돌릴 수 없습니다. "
   + '메시지가 @doc#<경로> "<파일 이름>" 줄로 시작하면 사용자가 그 문서를 보며 한 말이고, <경로>는 URL 인코딩한 디렉터리 기준 상대 경로입니다. '
   + '@block#<경로>:<첫 줄>-<끝 줄> "<원문>" 줄은 사용자가 그 문서에서 고른 블록입니다. 부탁은 고른 블록에 대한 것이니 다른 곳은 고치지 마세요.\n\n';
 
