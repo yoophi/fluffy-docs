@@ -1,6 +1,6 @@
 import { IconButton, StatusBar, Toolbar } from "@yoophi/app-kit-react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@yoophi/app-kit-react/panels";
-import { Columns3, Eye, EyeOff, List, MoveHorizontal, Settings, TableOfContents } from "lucide-react";
+import { Columns3, Eye, EyeOff, Info, List, MoveHorizontal, Settings, TableOfContents } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DocumentView, followLink, HtmlView, isHtml, reportContext, type LinkTarget, type MarkdownBlock } from "../../../entities/document";
@@ -104,6 +104,7 @@ export function LibraryPane({ root, active, visit, message, report, reading, ope
             <header className="library-bar">
               <h1 title={root.path}>{root.name}</h1>
               <Toolbar aria-label="보기 방식">
+                {browser.view === "columns" && <IconButton aria-label="수정일과 크기 보기" title="수정일과 크기 보기" aria-pressed={browser.showDetails} onClick={() => browser.setShowDetails(!browser.showDetails)}><Info size={16} /></IconButton>}
                 <IconButton aria-label="숨긴 항목 보기" title="숨긴 항목 보기" aria-pressed={browser.showHidden} onClick={() => browser.setShowHidden(!browser.showHidden)}><Eye size={16} /></IconButton>
                 <IconButton aria-label="목록으로 보기" title="목록으로 보기 (⌘1)" aria-pressed={browser.view === "list"} onClick={() => browser.setView("list")}><List size={16} /></IconButton>
                 <IconButton aria-label="열로 보기" title="열로 보기 (⌘2)" aria-pressed={browser.view === "columns"} onClick={() => browser.setView("columns")}><Columns3 size={16} /></IconButton>

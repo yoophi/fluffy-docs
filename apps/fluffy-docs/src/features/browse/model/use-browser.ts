@@ -4,27 +4,28 @@ import { foldersTo, hiddenAbove, listFolder, parentOf, withoutHidden, type Entry
 import { closeTab, keepTab, moveTabs, noTabs, openTab, placeTab } from "./tabs";
 
 export type View = "list" | "columns";
-type Stored = { view: View; sort: Sort; showHidden: boolean };
+type Stored = { view: View; sort: Sort; showHidden: boolean; showDetails: boolean };
 
 const key = (root: string) => `fluffy-docs.browse:${root}`;
 
 function stored(root: string): Stored {
   try {
-    const { view, sort, showHidden } = JSON.parse(localStorage.getItem(key(root)) ?? "{}");
+    const { view, sort, showHidden, showDetails } = JSON.parse(localStorage.getItem(key(root)) ?? "{}");
     return {
       view: view === "columns" ? "columns" : "list",
       sort: ["name", "modified", "size"].includes(sort?.by) ? { by: sort.by, descending: !!sort.descending } : { by: "name", descending: false },
       showHidden: showHidden === true,
+      showDetails: showDetails === true,
     };
   } catch {
-    return { view: "list", sort: { by: "name", descending: false }, showHidden: false };
+    return { view: "list", sort: { by: "name", descending: false }, showHidden: false, showDetails: false };
   }
 }
 
 /** What the file area of one directory shows. Folders are read when they are first opened. */
 export function useBrowser(root: string) {
   const [settings, setSettings] = useState(() => stored(root));
-  const { view, sort, showHidden } = settings;
+  const { view, sort, showHidden, showDetails } = settings;
   const [folders, setFolders] = useState<Folders>(new Map());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<Entry | null>(null);
@@ -161,6 +162,7 @@ export function useBrowser(root: string) {
   return {
     root, place: placeAbove ? parentOf(placeAbove) : place, folders: visible, selected: selected && above(selected.path) ? null : selected,
     allHidden: !!folders.get(root)?.length && !visible.get(root)?.length, refresh, showHidden, setShowHidden: (next: boolean) => remember({ showHidden: next }),
+    showDetails, setShowDetails: (next: boolean) => remember({ showDetails: next }),
     follow, view, setView, sort, setSort: (next: Sort) => remember({ sort: next }), expanded, toggle, select, reveal, error,
     tabs, document: tabs.active, show, keep: (path: string) => setTabs(current => keepTab(current, path)), close,
     moveTab: (path: string, target: string) => setTabs(current => placeTab(current, path, target)),

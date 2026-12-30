@@ -4,6 +4,7 @@ import { foldersTo, parentOf, sortEntries, type Entry } from "../../../entities/
 import type { Browser } from "../model/use-browser";
 import { useWidths } from "../model/widths";
 import type { EntryTools } from "./entry-tools";
+import { formatDate, formatSize } from "./format";
 import { WidthHandle } from "./width-handle";
 
 const usual = 210;
@@ -49,6 +50,7 @@ export function ColumnView({ browser, tools }: { browser: Browser; tools: EntryT
                   {entry.isDir ? <Folder size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
                   {tools.name(entry)}
                   {entry.isDir && <ChevronRight size={13} aria-hidden="true" />}
+                  {browser.showDetails && <small>{formatDate(entry.modified)}{!entry.isDir && ` · ${formatSize(entry.size)}`}</small>}
                 </div>
               );
             })}
