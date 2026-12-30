@@ -1,4 +1,5 @@
-const date = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short" });
+// Swedish writes dates as yyyy-mm-dd HH:MM.
+const date = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
 export const formatDate = (time: number) => date.format(time);
 
 /** Decimal units, as Finder shows them. */
